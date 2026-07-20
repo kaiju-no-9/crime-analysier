@@ -11,3 +11,516 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+// ----------------------------------------------------------------------------
+// CORE CASE DATA
+// ----------------------------------------------------------------------------
+
+model CaseMaster {
+  caseMasterId        Int      @id @default(autoincrement()) @map("CaseMasterID")
+  crimeNo              String   @unique @map("CrimeNo")
+  caseNo               String?  @map("CaseNo")
+  crimeRegisteredDate   DateTime @map("CrimeRegisteredDate") @db.Date
+
+  policePersonId       Int      @map("PolicePersonID")
+  policeStationId      Int      @map("PoliceStationID")
+  caseCategoryId       Int      @map("CaseCategoryID")
+  gravityOffenceId     Int      @map("GravityOffenceID")
+  crimeMajorHeadId     Int      @map("CrimeMajorHeadID")
+  crimeMinorHeadId     Int      @map("CrimeMinorHeadID")
+  caseStatusId         Int      @map("CaseStatusID")
+  courtId              Int?     @map("CourtID")
+
+  incidentFromDate     DateTime? @map("IncidentFromDate")
+  incidentToDate       DateTime? @map("IncidentToDate")
+  infoReceivedPSDate   DateTime? @map("InfoReceivedPSDate")
+
+  latitude             Decimal? @map("latitude") @db.Decimal(10, 6)
+  longitude            Decimal? @map("longitude") @db.Decimal(10, 6)
+
+  briefFacts           String?  @map("BriefFacts")
+
+  // Relations
+  registeredByOfficer  Employee            @relation("CaseRegisteredBy", fields: [policePersonId], references: [employeeId])
+  registeredAtUnit     Unit                @relation("CaseRegisteredAt", fields: [policeStationId], references: [unitId])
+  caseCategory         CaseCategory        @relation(fields: [caseCategoryId], references: [caseCategoryId])
+  gravityOffence       GravityOffence      @relation(fields: [gravityOffenceId], references: [gravityOffenceId])
+  crimeMajorHead       CrimeHead           @relation(fields: [crimeMajorHeadId], references: [crimeHeadId])
+  crimeMinorHead       CrimeSubHead        @relation(fields: [crimeMinorHeadId], references: [crimeSubHeadId])
+  caseStatus           CaseStatusMaster    @relation(fields: [caseStatusId], references: [caseStatusId])
+  court                Court?              @relation(fields: [courtId], references: [courtId])
+
+  victims              Victim[]
+  accused               Accused[]
+  complainants         ComplainantDetails[]
+  arrestSurrenders     ArrestSurrender[]
+  actSectionAssociations ActSectionAssociation[]
+  chargesheetDetails   ChargesheetDetails?
+  caseDocuments        CaseDocument[]
+
+  @@index([policeStationId, crimeRegisteredDate])
+  @@index([crimeMajorHeadId])
+  @@index([caseStatusId])
+  @@index([caseCategoryId])
+  @@index([latitude, longitude]) // Intended as PostGIS GiST index; add via raw migration if geometry column is introduced
+  @@map("CaseMaster")
+}
+
+model Accused {
+  accusedMasterId Int    @id @default(autoincrement()) @map("AccusedMasterID")
+  caseMasterId    Int    @map("CaseMasterID")
+  accusedName     String @map("AccusedName")
+  ageYear         Int?   @map("AgeYear")
+  genderId        Int?   @map("GenderID")
+  personId        String? @map("PersonID") // A1, A2, A3...
+
+  case            CaseMaster        @relation(fields: [caseMasterId], references: [caseMasterId])
+  arrestSurrenders ArrestSurrender[]
+
+  @@index([accusedName]) // Intended as GIN (pg_trgm) index for fuzzy search; add via raw migration
+  @@index([caseMasterId])
+  @@map("Accused")
+}
+
+model Victim {
+  victimMasterId Int     @id @default(autoincrement()) @map("VictimMasterID")
+  caseMasterId   Int     @map("CaseMasterID")
+  victimName     String  @map("VictimName")
+  ageYear        Int?    @map("AgeYear")
+  genderId       Int?    @map("GenderID")
+  victimPolice   String? @map("VictimPolice") // '1' / '0'
+
+  case           CaseMaster @relation(fields: [caseMasterId], references: [caseMasterId])
+
+  @@index([victimName]) // Intended as GIN (pg_trgm) index for fuzzy search; add via raw migration
+  @@index([caseMasterId])
+  @@map("Victim")
+}
+
+model ComplainantDetails {
+  complainantId  Int     @id @default(autoincrement()) @map("ComplainantID")
+  caseMasterId   Int     @map("CaseMasterID")
+  complainantName String @map("ComplainantName")
+  ageYear        Int?    @map("AgeYear")
+  occupationId   Int?    @map("OccupationID")
+  religionId     Int?    @map("ReligionID")
+  casteId        Int?    @map("CasteID")
+  genderId       Int?    @map("GenderID")
+
+  case           CaseMaster       @relation(fields: [caseMasterId], references: [caseMasterId])
+  occupation     OccupationMaster? @relation(fields: [occupationId], references: [occupationId])
+  religion       ReligionMaster?   @relation(fields: [religionId], references: [religionId])
+  caste          CasteMaster?      @relation(fields: [casteId], references: [casteMasterId])
+
+  @@index([caseMasterId])
+  @@map("ComplainantDetails")
+  // NOTE: CasteID / ReligionID / OccupationID are sensitive demographic data.
+  // Enforce row/column-level access restrictions at the application/DB layer.
+}
+
+model ArrestSurrender {
+  arrestSurrenderId       Int      @id @default(autoincrement()) @map("ArrestSurrenderID")
+  caseMasterId            Int      @map("CaseMasterID")
+  arrestSurrenderTypeId   Int?     @map("ArrestSurrenderTypeID")
+  arrestSurrenderDate     DateTime? @map("ArrestSurrenderDate") @db.Date
+  arrestSurrenderStateId  Int      @map("ArrestSurrenderStateId")
+  arrestSurrenderDistrictId Int    @map("ArrestSurrenderDistrictId")
+  policeStationId         Int      @map("PoliceStationID")
+  ioId                    Int      @map("IOID")
+  courtId                 Int?     @map("CourtID")
+  accusedMasterId         Int      @map("AccusedMasterID")
+  isAccused               Boolean? @map("IsAccused")
+  isComplainantAccused    Boolean? @map("IsComplainantAccused")
+
+  case                    CaseMaster @relation(fields: [caseMasterId], references: [caseMasterId])
+  state                   State      @relation(fields: [arrestSurrenderStateId], references: [stateId])
+  district                District   @relation(fields: [arrestSurrenderDistrictId], references: [districtId])
+  unit                    Unit       @relation(fields: [policeStationId], references: [unitId])
+  investigatingOfficer    Employee   @relation("ArrestedBy", fields: [ioId], references: [employeeId])
+  court                   Court?     @relation(fields: [courtId], references: [courtId])
+  accused                 Accused    @relation(fields: [accusedMasterId], references: [accusedMasterId])
+
+  // Junction table for the many-to-many between an arrest event and multiple accused
+  linkedAccused           InvArrestSurrenderAccused[]
+
+  @@index([caseMasterId])
+  @@index([accusedMasterId])
+  @@map("ArrestSurrender")
+}
+
+// Junction table: one arrest/surrender event can link to multiple accused persons
+model InvArrestSurrenderAccused {
+  id                Int    @id @default(autoincrement())
+  arrestSurrenderId Int    @map("ArrestSurrenderID")
+  accusedMasterId   Int    @map("AccusedMasterID")
+
+  arrestSurrender   ArrestSurrender @relation(fields: [arrestSurrenderId], references: [arrestSurrenderId])
+
+  @@unique([arrestSurrenderId, accusedMasterId])
+  @@map("inv_arrestsurrenderaccused")
+}
+
+model ActSectionAssociation {
+  caseMasterId   Int    @map("CaseMasterID")
+  actId          String @map("ActID")
+  sectionId      String @map("SectionID")
+  actOrderId     Int?   @map("ActOrderID")
+  sectionOrderId Int?   @map("SectionOrderID")
+
+  case           CaseMaster @relation(fields: [caseMasterId], references: [caseMasterId])
+  act            Act        @relation(fields: [actId], references: [actCode])
+  section        Section    @relation(fields: [actId, sectionId], references: [actCode, sectionCode])
+
+  @@id([caseMasterId, actId, sectionId])
+  @@index([caseMasterId, actId])
+  @@map("ActSectionAssociation")
+}
+
+model ChargesheetDetails {
+  csId           Int      @id @default(autoincrement()) @map("CSID")
+  caseMasterId   Int      @unique @map("CaseMasterID")
+  csDate         DateTime? @map("csdate")
+  csType         String?  @map("cstype") @db.Char(1) // A = Chargesheet, B = False Case, C = Undetected
+  policePersonId Int      @map("PolicePersonID")
+
+  case           CaseMaster @relation(fields: [caseMasterId], references: [caseMasterId])
+  filedByOfficer Employee   @relation(fields: [policePersonId], references: [employeeId])
+
+  @@map("ChargesheetDetails")
+}
+
+// ----------------------------------------------------------------------------
+// LEGAL CLASSIFICATION
+// ----------------------------------------------------------------------------
+
+model Act {
+  actCode          String  @id @map("ActCode")
+  actDescription   String? @map("ActDescription")
+  shortName        String? @map("ShortName")
+  active           Boolean @default(true) @map("Active")
+
+  sections               Section[]
+  actSectionAssociations ActSectionAssociation[]
+  crimeHeadActSections   CrimeHeadActSection[]
+
+  @@map("Act")
+}
+
+model Section {
+  actCode            String  @map("ActCode")
+  sectionCode        String  @map("SectionCode")
+  sectionDescription String? @map("SectionDescription")
+  active             Boolean @default(true) @map("Active")
+
+  act                    Act                     @relation(fields: [actCode], references: [actCode])
+  actSectionAssociations ActSectionAssociation[]
+  crimeHeadActSections   CrimeHeadActSection[]
+
+  @@id([actCode, sectionCode])
+  @@map("Section")
+}
+
+model CrimeHeadActSection {
+  id           Int    @id @default(autoincrement())
+  crimeHeadId  Int    @map("CrimeHeadID")
+  actCode      String @map("ActCode")
+  sectionCode  String @map("SectionCode")
+
+  crimeHead    CrimeHead @relation(fields: [crimeHeadId], references: [crimeHeadId])
+  act          Act       @relation(fields: [actCode], references: [actCode])
+  section      Section   @relation(fields: [actCode, sectionCode], references: [actCode, sectionCode])
+
+  @@map("CrimeHeadActSection")
+}
+
+model CrimeHead {
+  crimeHeadId   Int     @id @default(autoincrement()) @map("CrimeHeadID")
+  crimeGroupName String @map("CrimeGroupName")
+  active        Boolean @default(true) @map("Active")
+
+  crimeSubHeads          CrimeSubHead[]
+  cases                  CaseMaster[]
+  crimeHeadActSections   CrimeHeadActSection[]
+
+  @@map("CrimeHead")
+}
+
+model CrimeSubHead {
+  crimeSubHeadId Int     @id @default(autoincrement()) @map("CrimeSubHeadID")
+  crimeHeadId    Int     @map("CrimeHeadID")
+  crimeHeadName  String  @map("CrimeHeadName")
+  seqId          Int?    @map("SeqID")
+
+  crimeHead      CrimeHead    @relation(fields: [crimeHeadId], references: [crimeHeadId])
+  cases          CaseMaster[]
+
+  @@map("CrimeSubHead")
+}
+
+// ----------------------------------------------------------------------------
+// PERSONNEL / ORGANIZATIONAL HIERARCHY
+// ----------------------------------------------------------------------------
+
+model Employee {
+  employeeId           Int      @id @default(autoincrement()) @map("EmployeeID")
+  districtId           Int      @map("DistrictID")
+  unitId               Int      @map("UnitID")
+  rankId               Int      @map("RankID")
+  designationId        Int      @map("DesignationID")
+  kgid                 String   @unique @map("KGID")
+  firstName            String   @map("FirstName")
+  employeeDOB          DateTime? @map("EmployeeDOB") @db.Date
+  genderId             Int?     @map("GenderID")
+  bloodGroupId         Int?     @map("BloodGroupID")
+  physicallyChallenged Boolean? @map("PhysicallyChallenged")
+  appointmentDate      DateTime? @map("AppointmentDate") @db.Date
+
+  district             District    @relation(fields: [districtId], references: [districtId])
+  unit                 Unit        @relation("EmployeePostedAt", fields: [unitId], references: [unitId])
+  rank                 Rank        @relation(fields: [rankId], references: [rankId])
+  designation          Designation @relation(fields: [designationId], references: [designationId])
+
+  casesRegistered      CaseMaster[]        @relation("CaseRegisteredBy")
+  arrestsMade          ArrestSurrender[]   @relation("ArrestedBy")
+  chargesheetsFiled    ChargesheetDetails[]
+
+  @@index([unitId])
+  @@map("Employee")
+}
+
+model Rank {
+  rankId    Int     @id @default(autoincrement()) @map("RankID")
+  rankName  String  @map("RankName")
+  hierarchy Int?    @map("Hierarchy")
+  active    Boolean @default(true) @map("Active")
+
+  employees Employee[]
+
+  @@map("Rank")
+}
+
+model Designation {
+  designationId   Int     @id @default(autoincrement()) @map("DesignationID")
+  designationName String  @map("DesignationName")
+  active          Boolean @default(true) @map("Active")
+  sortOrder       Int?    @map("SortOrder")
+
+  employees       Employee[]
+
+  @@map("Designation")
+}
+
+model Unit {
+  unitId       Int     @id @default(autoincrement()) @map("UnitID")
+  unitName     String  @map("UnitName")
+  typeId       Int     @map("TypeID")
+  parentUnit   Int?    @map("ParentUnit") // self-referencing hierarchy (no FK enforced, mirrors source)
+  nationalityId Int?   @map("NationalityID")
+  stateId      Int     @map("StateID")
+  districtId   Int     @map("DistrictID")
+  active       Boolean @default(true) @map("Active")
+
+  unitType     UnitType @relation(fields: [typeId], references: [unitTypeId])
+  state        State    @relation(fields: [stateId], references: [stateId])
+  district     District @relation(fields: [districtId], references: [districtId])
+
+  employeesPosted     Employee[]        @relation("EmployeePostedAt")
+  casesRegisteredAt   CaseMaster[]      @relation("CaseRegisteredAt")
+  arrestSurrenders    ArrestSurrender[]
+
+  @@map("Unit")
+}
+
+model UnitType {
+  unitTypeId    Int     @id @default(autoincrement()) @map("UnitTypeID")
+  unitTypeName  String  @map("UnitTypeName")
+  cityDistState String? @map("CityDistState")
+  hierarchy     Int?    @map("Hierarchy")
+  active        Boolean @default(true) @map("Active")
+
+  units         Unit[]
+
+  @@map("UnitType")
+}
+
+// ----------------------------------------------------------------------------
+// GEOGRAPHIC & JURISDICTIONAL LOOKUPS
+// ----------------------------------------------------------------------------
+
+model District {
+  districtId   Int     @id @default(autoincrement()) @map("DistrictID")
+  districtName String  @map("DistrictName")
+  stateId      Int     @map("StateID")
+  active       Boolean @default(true) @map("Active")
+
+  state              State             @relation(fields: [stateId], references: [stateId])
+  employees          Employee[]
+  units              Unit[]
+  courts             Court[]
+  arrestSurrenders   ArrestSurrender[]
+
+  @@map("District")
+}
+
+model State {
+  stateId       Int     @id @default(autoincrement()) @map("StateID")
+  stateName     String  @map("StateName")
+  nationalityId Int?    @map("NationalityID")
+  active        Boolean @default(true) @map("Active")
+
+  districts          District[]
+  units              Unit[]
+  courts             Court[]
+  arrestSurrenders   ArrestSurrender[]
+
+  @@map("State")
+}
+
+model Court {
+  courtId    Int     @id @default(autoincrement()) @map("CourtID")
+  courtName  String  @map("CourtName")
+  districtId Int     @map("DistrictID")
+  stateId    Int     @map("StateID")
+  active     Boolean @default(true) @map("Active")
+
+  district           District @relation(fields: [districtId], references: [districtId])
+  state              State    @relation(fields: [stateId], references: [stateId])
+
+  cases              CaseMaster[]
+  arrestSurrenders   ArrestSurrender[]
+
+  @@map("Court")
+}
+
+// ----------------------------------------------------------------------------
+// CLASSIFICATION & DEMOGRAPHIC LOOKUPS
+// ----------------------------------------------------------------------------
+
+model CaseCategory {
+  caseCategoryId Int    @id @default(autoincrement()) @map("CaseCategoryID")
+  lookupValue    String @map("LookupValue") // FIR, UDR, PAR, Zero FIR
+
+  cases          CaseMaster[]
+
+  @@map("CaseCategory")
+}
+
+model GravityOffence {
+  gravityOffenceId Int    @id @default(autoincrement()) @map("GravityOffenceID")
+  lookupValue      String @map("LookupValue") // Heinous, Non-Heinous
+
+  cases            CaseMaster[]
+
+  @@map("GravityOffence")
+}
+
+model CaseStatusMaster {
+  caseStatusId   Int    @id @default(autoincrement()) @map("CaseStatusID")
+  caseStatusName String @map("CaseStatusName") // Under Investigation, Charge Sheeted, Closed
+
+  cases          CaseMaster[]
+
+  @@map("CaseStatusMaster")
+}
+
+model CasteMaster {
+  casteMasterId   Int    @id @default(autoincrement()) @map("caste_master_id")
+  casteMasterName String @map("caste_master_name")
+
+  complainants    ComplainantDetails[]
+
+  @@map("CasteMaster")
+}
+
+model ReligionMaster {
+  religionId   Int    @id @default(autoincrement()) @map("ReligionID")
+  religionName String @map("ReligionName") // Hindu, Muslim, Christian, etc.
+
+  complainants ComplainantDetails[]
+
+  @@map("ReligionMaster")
+}
+
+model OccupationMaster {
+  occupationId   Int    @id @default(autoincrement()) @map("OccupationID")
+  occupationName String @map("OccupationName") // Farmer, Government Employee, etc.
+
+  complainants   ComplainantDetails[]
+
+  @@map("OccupationMaster")
+}
+
+// ----------------------------------------------------------------------------
+// VECTOR STORE (pgvector) — derived, rebuilt on document update
+// ----------------------------------------------------------------------------
+
+model CaseDocument {
+  docId        String   @id @map("doc_id") @db.VarChar(50)
+  caseMasterId Int      @map("case_master_id")
+  crimeNo      String   @map("crime_no") @db.VarChar(20)
+  textChunk    String   @map("text_chunk")
+  embedding    Unsupported("vector(768)") @map("embedding")
+  chunkIndex   Int      @map("chunk_index")
+  sourceType   String   @map("source_type") @db.VarChar(50) // brief_facts | chargesheet
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  case         CaseMaster @relation(fields: [caseMasterId], references: [caseMasterId])
+
+  @@map("case_documents")
+  // NOTE: IVFFlat index on `embedding` must be added via a raw SQL migration,
+  // e.g. CREATE INDEX ON case_documents USING ivfflat (embedding vector_cosine_ops);
+}
+
+// ----------------------------------------------------------------------------
+// CHAT SESSIONS — conversational AI session storage
+// ----------------------------------------------------------------------------
+
+model ChatSession {
+  chatSessionId String   @id @map("chat_session_id") @db.Uuid
+  userId        String   @map("user_id")
+  language      String   @default("en") @db.VarChar(5)
+  title         String?  @map("title") @db.VarChar(255)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  messages      ChatMessage[]
+
+  @@index([userId])
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  chatMessageId Int      @id @default(autoincrement()) @map("chat_message_id")
+  chatSessionId String   @map("chat_session_id") @db.Uuid
+  role          String   @db.VarChar(20) // user | assistant | system
+  content       String   @map("content")
+  sourceType    String?  @map("source_type") @db.VarChar(50) // rag | sql | cypher | none
+  citations     Json?    @map("citations")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  session       ChatSession @relation(fields: [chatSessionId], references: [chatSessionId], onDelete: Cascade)
+
+  @@index([chatSessionId])
+  @@map("chat_messages")
+}
+
+// ----------------------------------------------------------------------------
+// AUDIT LOG — append-only query/access trail
+// ----------------------------------------------------------------------------
+
+model AuditLog {
+  auditLogId  Int      @id @default(autoincrement()) @map("audit_log_id")
+  userId      String   @map("user_id")
+  email       String?  @map("email") @db.VarChar(255)
+  action      String   @map("action") @db.VarChar(100) // LOGIN | LOGOUT | QUERY | EXPORT | ROLE_CHANGE
+  resource    String?  @map("resource") @db.VarChar(100)
+  resourceId  String?  @map("resource_id") @db.VarChar(100)
+  details     Json?    @map("details")
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  userAgent   String?  @map("user_agent") @db.VarChar(500)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
