@@ -135,6 +135,7 @@ export const MOCK_PERSONS = [
 ];
 
 export const MOCK_OFFICERS = [
+  { id: "O-5000", name: "System Administrator (Dev Test)", rank: "DG&IGP", station: "KSP HQ / Tech Cell", role: "SuperAdmin", status: "Active", lastLogin: "2026-03-17T10:30:00Z" },
   { id: "O-5001", name: "Ashok Kumar", rank: "PI", station: "Koramangala PS", role: "Investigator", status: "Active", lastLogin: "2026-03-17T08:00:00Z" },
   { id: "O-5002", name: "Meena R", rank: "PSI", station: "Whitefield PS", role: "Investigator", status: "Active", lastLogin: "2026-03-17T07:45:00Z" },
   { id: "O-5003", name: "Vijay Singh", rank: "DySP", station: "Bengaluru South", role: "Supervisor", status: "Active", lastLogin: "2026-03-17T09:15:00Z" },

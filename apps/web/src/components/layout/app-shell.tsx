@@ -117,7 +117,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Role badge pill */}
         {isSidebarOpen && (
           <div className="px-3.5 py-2.5 border-b border-border/50 bg-muted/20 flex items-center justify-between">
-            <AstryxBadge variant="blue" size="sm" dot pulse>
+            <AstryxBadge variant={role === "SuperAdmin" || role === "Admin" ? "green" : "blue"} size="sm" dot pulse>
               {role} Mode
             </AstryxBadge>
             <span className="text-[10px] font-mono text-muted-foreground">KSP-v2.4</span>
@@ -128,7 +128,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <ScrollArea className="flex-1 py-2">
           <nav className="space-y-1 px-2.5">
             {navItems.map((item, i) => {
-              if (!item.roles.includes(role)) return null;
+              const hasAccess = item.roles.includes(role) || role === "SuperAdmin" || role === "Admin";
+              if (!hasAccess) return null;
 
               if (item.section) {
                 return isSidebarOpen ? (
