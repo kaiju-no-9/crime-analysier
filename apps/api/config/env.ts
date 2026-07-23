@@ -24,6 +24,10 @@ const envSchema = z.object({
   KEYCLOAK_ADMIN_USER: z.string().default("admin"),
   KEYCLOAK_ADMIN_PASS: z.string().default("admin"),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
+  // Python ML sidecar (FastAPI, port 8000)
+  ML_SIDECAR_URL: z.string().default("http://127.0.0.1:8000"),
+  // Set to "true" to skip Keycloak introspection in local dev (attaches synthetic admin user)
+  DEV_AUTH_BYPASS: z.string().default("false"),
 });
 
 const parsed = envSchema.safeParse(process.env);

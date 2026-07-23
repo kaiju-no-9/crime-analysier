@@ -7,6 +7,7 @@ import lookupRoutes from "./lookups.js";
 import analyticsRoutes from "./analytics.js";
 import graphRoutes from "./graph.js";
 import adminRoutes from "./admin.js";
+import etlRoutes from "./etl.js";
 
 const router = Router();
 
@@ -18,5 +19,7 @@ router.use("/lookups", lookupRoutes);
 router.use("/analytics", analyticsRoutes);
 router.use("/graph", graphRoutes);
 router.use("/admin", adminRoutes);
+router.use("/etl", etlRoutes);
 
 export default router;
+

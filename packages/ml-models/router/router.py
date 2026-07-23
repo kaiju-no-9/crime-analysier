@@ -8,10 +8,16 @@ import os
 import re
 from openai import OpenAI
 
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=os.environ.get("OPENROUTER_API_KEY"),
-)
+_client = None
+
+def get_client():
+    global _client
+    if _client is None:
+        _client = OpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=os.environ.get("OPENROUTER_API_KEY"),
+        )
+    return _client
 
 VALID_INTENTS = {"lookup": "sql", "relationship": "cypher", "analytical": "rag"}
 
@@ -30,7 +36,7 @@ Then on a new line output a confidence score 0-100.
 Format:
 <intent>
 <confidence>"""
-    response = client.chat.completions.create(
+    response = get_client().chat.completions.create(
         model="openai/gpt-oss-20b:free",
         messages=[{"role": "user", "content": prompt}],
     )

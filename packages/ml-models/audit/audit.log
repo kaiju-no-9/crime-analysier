@@ -21,3 +21,34 @@
 {"timestamp": "2026-07-23T09:20:46.331361+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "viewer"}}
 {"timestamp": "2026-07-23T09:20:46.445401+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
 {"timestamp": "2026-07-23T09:20:46.453988+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-23T17:10:23.410299+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-23T17:10:23.428413+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-23T17:11:28.713996+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-23T17:11:28.753350+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-23T17:12:20.977524+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-23T17:12:21.009141+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-23T17:12:21.050687+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "admin"}}
+{"timestamp": "2026-07-23T17:13:16.257376+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-23T17:13:16.339105+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-23T17:13:16.465245+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "admin"}}
+{"timestamp": "2026-07-23T17:13:50.378675+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-23T17:13:50.418790+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-23T17:13:50.478230+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "admin"}}
+{"timestamp": "2026-07-23T17:14:36.947267+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-23T17:14:36.990043+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-23T17:14:37.064162+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "admin"}}
+{"timestamp": "2026-07-23T17:17:15.703791+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-23T17:17:15.739711+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-23T17:17:15.794497+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "admin"}}
+{"timestamp": "2026-07-23T17:18:14.746102+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-23T17:18:14.776857+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-23T17:18:14.831018+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "admin"}}
+{"timestamp": "2026-07-23T17:20:27.254840+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-23T17:20:27.323603+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-23T17:20:27.410672+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "admin"}}
+{"timestamp": "2026-07-23T17:20:49.864749+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "admin"}}
+{"timestamp": "2026-07-23T17:21:20.023682+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "admin"}}
+{"timestamp": "2026-07-23T17:21:42.898090+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-23T17:21:42.940983+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-23T17:21:43.010845+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "admin"}}
+{"timestamp": "2026-07-23T17:21:43.336992+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "Show theft cases"}}

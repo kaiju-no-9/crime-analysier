@@ -18,6 +18,7 @@ sys.path.append(os.path.join(BASE_DIR, "..", "kannada"))
 sys.path.append(os.path.join(BASE_DIR, "..", "router"))
 sys.path.append(os.path.join(BASE_DIR, "..", "audit"))
 sys.path.append(os.path.join(BASE_DIR, "..", "auth"))
+sys.path.append(os.path.join(BASE_DIR, "..", "ner"))
 sys.path.append(os.path.join(BASE_DIR, "..", "..", "etl"))
 
 from rag_pipeline import ingest_records, answer_query
@@ -32,6 +33,7 @@ from audit_log import log_event, read_log
 from rbac import require_role, require_reviewer
 from postgres_to_neo4j import run as run_postgres_to_neo4j
 from embed_documents import embed_records
+from ner_extraction import extract_entities
 from fastapi import Depends
 
 HOTSPOT_DATA = os.path.join(BASE_DIR, "..", "hotspot", "records.json")
@@ -40,10 +42,28 @@ RISK_DATA = os.path.join(BASE_DIR, "..", "risk_flagging", "records.json")
 RAG_DATA = os.path.join(BASE_DIR, "..", "rag", "records.json")
 SQL_DATA = os.path.join(BASE_DIR, "..", "text_to_sql", "records.json")
 
-app = FastAPI(title="Crime Analyser — ML Models API")
-ingest_records(records_path=RAG_DATA)
-setup_table()
-load_data(records_path=SQL_DATA)
+from contextlib import asynccontextmanager
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # RAG embeddings — loads from ETL cache or re-embeds in-memory.
+    # This is intentionally done at startup since the RAG pipeline is
+    # in-memory only and must be ready before serving requests.
+    ingest_records(records_path=RAG_DATA)
+
+    # SQL table setup — non-fatal if Postgres is not yet available.
+    # The /query/sql endpoint will return 503 until Postgres comes up.
+    try:
+        setup_table()
+        load_data(records_path=SQL_DATA)
+        print("[Sidecar] SQL table ready")
+    except Exception as e:
+        print(f"[Sidecar] WARNING: Could not connect to Postgres at startup: {e}")
+        print("[Sidecar] /query/sql will return 503 until Postgres is available")
+
+    yield  # server is live
+
+app = FastAPI(title="Crime Analyser — ML Models API", lifespan=lifespan)
 
 
 @app.get("/analytics/hotspots")
@@ -68,9 +88,11 @@ def trends():
 def risk_flags(role: str = Depends(require_role)):
     try:
         log_event("query", {"endpoint": "/analytics/risk-flags", "role": role})
-        return get_risk_flags(records_path=RISK_DATA)
+        flags = get_risk_flags(records_path=RISK_DATA)
+        return {"flagged": flags, "total": len(flags)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 
 class ReviewAction(BaseModel):
@@ -191,5 +213,23 @@ def run_etl(role: str = Depends(require_reviewer)):
             "neo4j": neo4j_result,
             "embeddings": embed_result,
         }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class NERInput(BaseModel):
+    text: str
+
+@app.post("/extract/entities")
+def extract_entities_endpoint(payload: NERInput):
+    """
+    Named Entity Recognition — extracts 10 entity types from case text
+    (PERSON, LOCATION, DATE, CRIME_TYPE, POLICE_STATION, FIR_NUMBER,
+    ORGANIZATION, WEAPON, VEHICLE, MONEY_AMOUNT) using an LLM prompt.
+    """
+    try:
+        log_event("query", {"endpoint": "/extract/entities", "text_length": len(payload.text)})
+        result = extract_entities(payload.text)
+        return {"entities": result}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

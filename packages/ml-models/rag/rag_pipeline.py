@@ -37,8 +37,67 @@ def chunk_text(text, chunk_size=512, overlap=50):
     return chunks
 
 
+def _etl_embeddings_path():
+    """Returns the canonical path to the ETL-generated embeddings.json."""
+    # packages/etl/embeddings.json, relative to this file's location
+    return os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "..", "..", "etl", "embeddings.json"
+    )
+
+
+def _load_precomputed_embeddings():
+    """
+    Attempt to load embeddings from packages/etl/embeddings.json.
+    Returns a list of store entries if successful, or None if the file
+    is absent or cannot be parsed (signals caller to fall back to
+    in-memory embedding).
+
+    The ETL file schema is:
+      [{"fir_number": str, "chunk": str, "embedding": [float, ...]}, ...]
+
+    This allows reusing embed_documents.py output instead of re-embedding
+    on every sidecar startup (can save 60+ seconds for 883 records).
+    """
+    path = _etl_embeddings_path()
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path) as f:
+            raw = json.load(f)
+        store = []
+        for item in raw:
+            store.append({
+                "fir_number": item["fir_number"],
+                "text": item["chunk"],
+                "embedding": np.array(item["embedding"], dtype=np.float32),
+            })
+        print(f"[RAG] Loaded {len(store)} precomputed chunks from ETL embeddings.json")
+        return store
+    except Exception as e:
+        print(f"[RAG] Could not load precomputed embeddings ({e}), falling back to in-memory")
+        return None
+
+
 def ingest_records(records_path="records.json"):
+    """
+    Populate the in-memory vector store. Strategy (in order):
+    1. Load from packages/etl/embeddings.json (precomputed by embed_documents.py).
+       This avoids re-embedding on every sidecar startup.
+    2. If not available, compute embeddings in-memory from records_path
+       (original behaviour — always works, just slower on startup).
+
+    To connect the two: run embed_documents.py once after seeding data,
+    then the RAG pipeline will automatically pick up its output on the next
+    sidecar restart.
+    """
     global _store
+    precomputed = _load_precomputed_embeddings()
+    if precomputed is not None:
+        _store = precomputed
+        return
+
+    # Fallback: compute in-memory
     model = get_model()
     with open(records_path) as f:
         records = json.load(f)
@@ -49,7 +108,7 @@ def ingest_records(records_path="records.json"):
             emb = model.encode(chunk)
             _store.append({"fir_number": rec["fir_number"], "text": chunk, "embedding": emb})
 
-    print(f"Ingested {len(_store)} chunks from {len(records)} records")
+    print(f"[RAG] Ingested {len(_store)} chunks in-memory from {len(records)} records")
 
 
 def retrieve(query, top_k=TOP_K):
@@ -93,13 +152,19 @@ def has_valid_citations(answer_text, retrieved_chunks):
 
 from openai import OpenAI
 
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=os.environ.get("OPENROUTER_API_KEY"),
-)
+_client = None
+
+def get_client():
+    global _client
+    if _client is None:
+        _client = OpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=os.environ.get("OPENROUTER_API_KEY"),
+        )
+    return _client
 
 def call_llm(prompt):
-    response = client.chat.completions.create(
+    response = get_client().chat.completions.create(
         model="openai/gpt-oss-20b:free",
         messages=[{"role": "user", "content": prompt}],
     )

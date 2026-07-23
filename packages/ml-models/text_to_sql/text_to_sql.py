@@ -10,10 +10,16 @@ import re
 import psycopg2
 from openai import OpenAI
 
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=os.environ.get("OPENROUTER_API_KEY"),
-)
+_client = None
+
+def get_client():
+    global _client
+    if _client is None:
+        _client = OpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=os.environ.get("OPENROUTER_API_KEY"),
+        )
+    return _client
 
 DB_CONFIG = {
     "host": os.environ.get("PG_HOST", "localhost"),
@@ -94,7 +100,7 @@ Rules:
 - crime_type values are capitalized (e.g. 'Theft', 'Robbery', 'Assault', 'Burglary', 'Fraud')
 - Output ONLY the raw SQL, no explanation, no markdown fences
 SQL:"""
-    response = client.chat.completions.create(
+    response = get_client().chat.completions.create(
         model="openai/gpt-oss-20b:free",
         messages=[{"role": "user", "content": prompt}],
     )
@@ -184,7 +190,7 @@ def has_grounded_values(answer_text, results):
 
 
 def call_llm(prompt):
-    response = client.chat.completions.create(
+    response = get_client().chat.completions.create(
         model="openai/gpt-oss-20b:free",
         messages=[{"role": "user", "content": prompt}],
     )

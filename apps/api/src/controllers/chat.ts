@@ -1,78 +1,26 @@
 import type { Request, Response } from "express";
 import { prisma } from "db";
 import { sendSuccess, sendError } from "../lib/response.js";
-import { generateLLMResponse, buildRAGPrompt } from "../services/llm.js";
 import { writeAuditLog } from "../services/audit.js";
-
-// Generate a simple hash-based embedding from text for demo purposes.
-// In production, replace with a call to a real embedding service (e.g. all-MiniLM-L6-v2 via Ollama).
-function generateQueryEmbedding(_text: string): number[] {
-  const dim = 768;
-  const vec = new Array<number>(dim);
-  // Deterministic pseudo-embedding: hash the text bytes into the vector
-  let seed = 0;
-  for (let i = 0; i < _text.length; i++) {
-    seed = ((seed << 5) - seed + _text.charCodeAt(i)) | 0;
-  }
-  for (let i = 0; i < dim; i++) {
-    seed = ((seed * 1103515245 + 12345) & 0x7fffffff);
-    vec[i] = (seed / 0x7fffffff) * 2 - 1; // range [-1, 1]
-  }
-  return vec;
-}
+import { sidecarChatQuery } from "../services/sidecar.js";
 
 export async function chatQuery(req: Request, res: Response): Promise<void> {
   const { message, session_id, language } = req.body;
   const sessionId = session_id ?? crypto.randomUUID();
 
-  // Generate embedding for the user's query and search for similar case documents
-  const queryEmbedding = generateQueryEmbedding(message);
-  const embeddingLiteral = `[${queryEmbedding.join(",")}]`;
+  // Delegate RAG + LLM work to the Python ML sidecar.
+  // The sidecar handles: semantic embedding retrieval, intent classification,
+  // LLM generation, and citation enforcement.
+  // Express owns: session persistence (Postgres) and audit logging.
+  const sidecarResult = await sidecarChatQuery(message);
 
-  const embeddingResults = await prisma.$queryRaw<
-    Array<{
-      case_master_id: number;
-      crime_no: string;
-      text_chunk: string;
-      similarity: number;
-    }>
-  >`
-    SELECT
-      cd.case_master_id,
-      cd.crime_no,
-      cd.text_chunk,
-      1 - (cd.embedding <=> ${embeddingLiteral}::vector) AS similarity
-    FROM case_documents cd
-    ORDER BY cd.embedding <=> ${embeddingLiteral}::vector
-    LIMIT 5
-  `.catch(() => [] as Array<{ case_master_id: number; crime_no: string; text_chunk: string; similarity: number }>);
+  const answer = sidecarResult.error
+    ? `ML service error: ${sidecarResult.error}`
+    : sidecarResult.answer;
+  const citations = sidecarResult.citations ?? [];
+  const sourceType = sidecarResult.source_type ?? "none";
 
-  // Also search by crime number if the message looks like one
-  const crimeNoMatch = message.match(/\d{18}/);
-  let caseContext = "";
-  if (crimeNoMatch) {
-    const matchedCase = await prisma.caseMaster.findFirst({
-      where: { crimeNo: crimeNoMatch[0] },
-      select: { briefFacts: true, crimeNo: true, caseNo: true },
-    });
-    if (matchedCase?.briefFacts) {
-      caseContext = `Case ${matchedCase.crimeNo}: ${matchedCase.briefFacts}`;
-    }
-  }
-
-  const citations = embeddingResults.map((r) => ({
-    crime_no: r.crime_no,
-    case_master_id: r.case_master_id,
-    text_chunk: r.text_chunk,
-    similarity: r.similarity,
-  }));
-
-  // Build structured RAG prompt using the citation-aware formatter
-  const llmMessages = buildRAGPrompt(message, citations);
-
-  const llmResponse = await generateLLMResponse(llmMessages, caseContext || undefined);
-
-  // Persist session and messages
+  // Persist session and messages to Postgres
   try {
     await prisma.chatSession.upsert({
       where: { chatSessionId: sessionId },
@@ -95,8 +43,8 @@ export async function chatQuery(req: Request, res: Response): Promise<void> {
         {
           chatSessionId: sessionId,
           role: "assistant",
-          content: llmResponse.answer,
-          sourceType: citations.length > 0 ? "rag" : "none",
+          content: answer,
+          sourceType,
           citations: citations.length > 0 ? citations : undefined,
         },
       ],
@@ -112,16 +60,20 @@ export async function chatQuery(req: Request, res: Response): Promise<void> {
       action: "CHAT_QUERY",
       resource: "chat",
       resourceId: sessionId,
-      details: { message_preview: message.slice(0, 200), citations_count: citations.length },
+      details: {
+        message_preview: message.slice(0, 200),
+        citations_count: citations.length,
+        source_type: sourceType,
+      },
       ipAddress: req.ip,
       userAgent: req.headers["user-agent"],
     });
   }
 
   sendSuccess(res, {
-    answer: llmResponse.answer,
+    answer,
     citations,
-    source_type: citations.length > 0 ? "rag" : "none",
+    source_type: sourceType,
     session_id: sessionId,
     language,
   });

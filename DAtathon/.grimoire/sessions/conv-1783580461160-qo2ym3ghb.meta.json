@@ -1,0 +1,23 @@
+{
+  "id": "conv-1783580461160-qo2ym3ghb",
+  "providerId": "antigravity",
+  "title": "your goole is to posih on the idea in md file and ...",
+  "titleGenerationStatus": "failed",
+  "createdAt": 1783580461193,
+  "updatedAt": 1783580461222,
+  "lastResponseAt": 1783580461222,
+  "sessionId": null,
+  "assistantResponseMetadata": [
+    {
+      "assistantMessageIndex": 0,
+      "metadata": {
+        "providerId": "antigravity",
+        "providerLabel": "Antigravity",
+        "model": "antigravity",
+        "modelLabel": "Antigravity",
+        "effort": "high",
+        "effortLabel": "High"
+      }
+    }
+  ]
+}

@@ -1,6 +1,12 @@
 import type { Request, Response } from "express";
 import { prisma } from "db";
 import { sendSuccess, sendError } from "../lib/response.js";
+import {
+  sidecarHotspots,
+  sidecarTrends,
+  sidecarRiskFlags,
+  sidecarReviewRiskFlag,
+} from "../services/sidecar.js";
 
 export async function getHotspots(req: Request, res: Response): Promise<void> {
   const { district_id, from, to, crime_major_head_id } = req.query as Record<string, unknown>;
@@ -51,9 +57,17 @@ export async function getHotspots(req: Request, res: Response): Promise<void> {
     GROUP BY lat_bin, lng_bin
     HAVING COUNT(*) >= 2
     ORDER BY case_count DESC
-  `;
+  `.catch(() => []);
 
-  sendSuccess(res, { hotspots });
+  // Also fetch DBSCAN-based clusters from the Python ML sidecar and merge
+  const mlHotspots = await sidecarHotspots();
+
+  sendSuccess(res, {
+    sql_grid_hotspots: hotspots,
+    ml_dbscan_hotspots: mlHotspots.error ? null : mlHotspots.hotspots,
+    ml_noise_count: mlHotspots.error ? null : (mlHotspots.noise_count ?? null),
+    ml_error: mlHotspots.error ?? null,
+  });
 }
 
 export async function getTrends(req: Request, res: Response): Promise<void> {
@@ -98,9 +112,17 @@ export async function getTrends(req: Request, res: Response): Promise<void> {
       ${to ? prisma.$queryRaw`AND cm."CrimeRegisteredDate" <= ${new Date(to as string)}` : prisma.$queryRaw``}
     GROUP BY period, crime_head
     ORDER BY period ASC, count DESC
-  `;
+  `.catch(() => []);
 
-  sendSuccess(res, { trends });
+  // Also fetch anomaly flags from the Python ML sidecar (seasonal decomposition)
+  const mlTrends = await sidecarTrends();
+
+  sendSuccess(res, {
+    sql_trends: trends,
+    ml_anomalies: mlTrends.error ? null : mlTrends.anomalies,
+    ml_summary: mlTrends.error ? null : (mlTrends.summary ?? null),
+    ml_error: mlTrends.error ?? null,
+  });
 }
 
 export async function getPatterns(req: Request, res: Response): Promise<void> {
@@ -260,4 +282,35 @@ export async function customAnalytics(req: Request, res: Response): Promise<void
   const paramValues = Object.values(parameters);
   const results = await prisma.$queryRawUnsafe(sqlQuery, ...paramValues);
   sendSuccess(res, { result: results });
+}
+
+export async function getRiskFlags(req: Request, res: Response): Promise<void> {
+  const role = req.user?.role ?? "officer";
+  const result = await sidecarRiskFlags(role);
+  if (result.error) {
+    sendError(res, 503, "SIDECAR_ERROR", result.error);
+    return;
+  }
+  sendSuccess(res, { flagged: result.flagged, total: result.total ?? result.flagged.length });
+}
+
+export async function reviewRiskFlag(req: Request, res: Response): Promise<void> {
+  const { accused_name, reviewer, decision } = req.body as {
+    accused_name: string;
+    reviewer: string;
+    decision: string;
+  };
+
+  if (!accused_name || !reviewer || !decision) {
+    sendError(res, 400, "BAD_REQUEST", "accused_name, reviewer, and decision are required");
+    return;
+  }
+
+  const role = req.user?.role ?? "officer";
+  const result = await sidecarReviewRiskFlag({ accused_name, reviewer, decision, role });
+  if (result.error) {
+    sendError(res, 503, "SIDECAR_ERROR", result.error);
+    return;
+  }
+  sendSuccess(res, { status: result.status, accused_name: result.accused_name });
 }

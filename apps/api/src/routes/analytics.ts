@@ -6,6 +6,8 @@ import {
   getDemographics,
   getForecast,
   customAnalytics,
+  getRiskFlags,
+  reviewRiskFlag,
 } from "../controllers/analytics.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { asyncHandler } from "../middleware/errorHandler.js";
@@ -30,5 +32,9 @@ router.get("/patterns", requireRole("analyst"), validateRequest({ query: pattern
 router.get("/demographics", requireRole("analyst"), validateRequest({ query: demographicsQuery }), asyncHandler(getDemographics));
 router.get("/forecast", requireRole("analyst"), validateRequest({ query: forecastQuery }), asyncHandler(getForecast));
 router.post("/custom", requireRole("analyst"), validateRequest(customAnalyticsSchema), asyncHandler(customAnalytics));
+// Risk flags — proxied to Python ML sidecar (XGBoost + SHAP, human-review gated)
+router.get("/risk-flags", requireRole("analyst"), asyncHandler(getRiskFlags));
+router.post("/risk-flags/review", requireRole("analyst"), asyncHandler(reviewRiskFlag));
 
 export default router;
+

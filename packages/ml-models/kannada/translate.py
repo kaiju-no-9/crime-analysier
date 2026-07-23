@@ -6,10 +6,16 @@ import os
 import re
 from openai import OpenAI
 
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=os.environ.get("OPENROUTER_API_KEY"),
-)
+_client = None
+
+def get_client():
+    global _client
+    if _client is None:
+        _client = OpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=os.environ.get("OPENROUTER_API_KEY"),
+        )
+    return _client
 
 
 def _clean_translation(text):
@@ -21,7 +27,7 @@ def _clean_translation(text):
 
 def _call_translation_model(prompt, fallback_text):
     try:
-        response = client.chat.completions.create(
+        response = get_client().chat.completions.create(
             model="openai/gpt-oss-20b:free",
             messages=[{"role": "user", "content": prompt}],
         )

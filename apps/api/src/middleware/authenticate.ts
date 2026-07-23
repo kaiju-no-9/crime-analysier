@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { sendError } from "../lib/response.js";
 import { introspectToken, getUserRole } from "../services/keycloak.js";
 import { isTokenBlacklisted } from "../services/redis.js";
+import { env } from "../../config/env.js";
 
 export interface AuthUser {
   userId: string;
@@ -29,6 +30,19 @@ function extractJti(token: string): string | null {
 }
 
 export function authenticate(req: Request, res: Response, next: NextFunction): void {
+  // DEV_AUTH_BYPASS: skip Keycloak introspection in local dev environments.
+  // Attaches a synthetic admin/analyst user so every endpoint is accessible.
+  // NEVER set this in production.
+  if (env.DEV_AUTH_BYPASS === "true") {
+    req.user = {
+      userId: "dev-bypass-user",
+      email: "dev@crime-analyser.local",
+      role: "admin",
+    };
+    next();
+    return;
+  }
+
   const authHeader = req.headers.authorization;
 
   if (!authHeader?.startsWith("Bearer ")) {
@@ -83,3 +97,4 @@ async function introspectAndProceed(
     sendError(res, 401, "UNAUTHORIZED", "Authentication service unavailable");
   }
 }
+

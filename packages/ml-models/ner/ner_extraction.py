@@ -12,10 +12,16 @@ import json
 import re
 from openai import OpenAI
 
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=os.environ.get("OPENROUTER_API_KEY"),
-)
+_client = None
+
+def get_client():
+    global _client
+    if _client is None:
+        _client = OpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=os.environ.get("OPENROUTER_API_KEY"),
+        )
+    return _client
 
 ENTITY_TYPES = [
     "PERSON", "LOCATION", "DATE", "CRIME_TYPE", "POLICE_STATION",
@@ -48,7 +54,7 @@ Text: "{text}"
 
 Output ONLY the JSON object, no explanation, no markdown fences."""
 
-    response = client.chat.completions.create(
+    response = get_client().chat.completions.create(
         model="openai/gpt-oss-20b:free",
         messages=[{"role": "user", "content": prompt}],
     )

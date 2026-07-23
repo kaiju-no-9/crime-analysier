@@ -1,17 +1,17 @@
-"""
-Repeat-Offender Risk Flagging (Phase 10 of the plan)
-
-Feature-engineers per-accused stats, trains an XGBoost classifier,
-and explains every prediction with SHAP — outputs a FLAG with reasons,
-never a raw score. Nothing here auto-actions anything; it just flags
-for human review.
-"""
+import os
+# Prevent OpenMP / macOS thread safety crashes when running under uvicorn
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
+os.environ["NUMEXPR_NUM_THREADS"] = "1"
 
 import json
 import pandas as pd
 import numpy as np
 import xgboost as xgb
 import shap
+
 
 
 def load_records(records_path="records.json"):
@@ -82,6 +82,7 @@ def train_model(feature_df):
         scale_pos_weight=scale_pos_weight,
         tree_method="hist",
         eval_metric="logloss",
+        n_jobs=1,
         random_state=42,  # fixed: reproducible flags across repeated calls -- important for a human-review workflow
     )
     model.fit(X, y)

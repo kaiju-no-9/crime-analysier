@@ -9,21 +9,23 @@ can call which endpoint.
 
 from fastapi import Header, HTTPException
 
-ALLOWED_ROLES = {"viewer", "reviewer"}
+ALLOWED_ROLES = {"viewer", "reviewer", "officer", "analyst", "supervisor", "admin"}
+REVIEWER_ROLES = {"reviewer", "supervisor", "admin"}
 
 def require_role(x_user_role: str = Header(default=None)):
     if x_user_role is None or x_user_role not in ALLOWED_ROLES:
         raise HTTPException(
             status_code=401,
-            detail="Missing or invalid X-User-Role header. Use 'viewer' or 'reviewer'.",
+            detail="Missing or invalid X-User-Role header.",
         )
     return x_user_role
 
 
 def require_reviewer(x_user_role: str = Header(default=None)):
-    if x_user_role != "reviewer":
+    if x_user_role not in REVIEWER_ROLES:
         raise HTTPException(
             status_code=403,
-            detail="This action requires the 'reviewer' role.",
+            detail="This action requires reviewer or supervisor privileges.",
         )
     return x_user_role
+
