@@ -71,3 +71,7 @@
 {"timestamp": "2026-07-24T05:20:35.497982+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "continue\n"}}
 {"timestamp": "2026-07-24T05:20:53.896506+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": " Search by FIR number (FIR-2026-0892), suspect name (Ramesh Gowda), or police station (Koramangala).\n"}}
 {"timestamp": "2026-07-24T05:32:17.164701+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "Recent property offense FIRs"}}
+{"timestamp": "2026-07-24T12:31:37.800527+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "What is the status of crime number 1044300001202600001?"}}
+{"timestamp": "2026-07-24T12:35:52.291171+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "What is the status of crime number 1044300001202600001?"}}
+{"timestamp": "2026-07-24T12:37:44.103285+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "What is the status of crime number 1044300001202600001?"}}
+{"timestamp": "2026-07-24T12:38:43.879263+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "What is the status of crime number 1044300001202600001?"}}

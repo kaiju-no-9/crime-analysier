@@ -5,14 +5,16 @@ import { writeAuditLog } from "../services/audit.js";
 import { sidecarChatQuery } from "../services/sidecar.js";
 
 export async function chatQuery(req: Request, res: Response): Promise<void> {
-  const { message, session_id, language } = req.body;
-  const sessionId = session_id ?? crypto.randomUUID();
+  const { message, question, query: reqQuery, session_id, sessionId: altSessionId, language, lang } = req.body;
+  const userText = message || question || reqQuery || "";
+  const sessionId = session_id ?? altSessionId ?? crypto.randomUUID();
+  const selectedLang = language ?? lang ?? "en";
 
   // Delegate RAG + LLM work to the Python ML sidecar.
   // The sidecar handles: semantic embedding retrieval, intent classification,
   // LLM generation, and citation enforcement.
   // Express owns: session persistence (Postgres) and audit logging.
-  const sidecarResult = await sidecarChatQuery(message);
+  const sidecarResult = await sidecarChatQuery(userText);
 
   const answer = sidecarResult.error
     ? `ML service error: ${sidecarResult.error}`
@@ -28,7 +30,7 @@ export async function chatQuery(req: Request, res: Response): Promise<void> {
         chatSessionId: sessionId,
         userId: req.user?.userId ?? "anonymous",
         language: language ?? "en",
-        title: message.slice(0, 100),
+        title: userText.slice(0, 100),
       },
       update: { updatedAt: new Date() },
     });
@@ -38,7 +40,7 @@ export async function chatQuery(req: Request, res: Response): Promise<void> {
         {
           chatSessionId: sessionId,
           role: "user",
-          content: message,
+          content: userText,
         },
         {
           chatSessionId: sessionId,
@@ -61,7 +63,7 @@ export async function chatQuery(req: Request, res: Response): Promise<void> {
       resource: "chat",
       resourceId: sessionId,
       details: {
-        message_preview: message.slice(0, 200),
+        message_preview: userText.slice(0, 200),
         citations_count: citations.length,
         source_type: sourceType,
       },
