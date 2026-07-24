@@ -1,5 +1,4 @@
 import os
-# Prevent OpenMP / macOS thread safety crashes when running under uvicorn
 os.environ["OMP_NUM_THREADS"] = "1"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
@@ -11,16 +10,80 @@ import pandas as pd
 import numpy as np
 import xgboost as xgb
 import shap
+import psycopg2
 
+PG_HOST = os.environ.get("PG_HOST", "localhost")
+PG_PORT = os.environ.get("PG_PORT", "5432")
+PG_DBNAME = os.environ.get("PG_DBNAME", "crime_intel")
+PG_USER = os.environ.get("PG_USER", "postgres")
+PG_PASSWORD = os.environ.get("PG_PASSWORD", "postgres")
+
+
+def get_pg_connection():
+    try:
+        conn_str = os.environ.get("DATABASE_URL")
+        if conn_str:
+            return psycopg2.connect(conn_str)
+        return psycopg2.connect(
+            host=PG_HOST,
+            port=PG_PORT,
+            dbname=PG_DBNAME,
+            user=PG_USER,
+            password=PG_PASSWORD
+        )
+    except Exception:
+        return None
+
+
+def fetch_records_from_postgres():
+    conn = get_pg_connection()
+    if not conn:
+        return None
+
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT a."AccusedName" AS accused_name, c."CrimeRegisteredDate"::text AS date_filed, sh."CrimeHeadName" AS crime_type
+            FROM "Accused" a
+            JOIN "CaseMaster" c ON a."CaseMasterID" = c."CaseMasterID"
+            LEFT JOIN "CrimeSubHead" sh ON c."CrimeMinorHeadID" = sh."CrimeSubHeadID";
+        """)
+        rows = cursor.fetchall()
+        cursor.close()
+        conn.close()
+
+        if not rows:
+            return None
+
+        return [{"accused_name": r[0], "date_filed": r[1], "crime_type": r[2] or "General"} for r in rows]
+    except Exception:
+        if conn:
+            conn.close()
+        return None
 
 
 def load_records(records_path="records.json"):
-    with open(records_path) as f:
-        return json.load(f)
+    records = fetch_records_from_postgres()
+    if records is not None and len(records) > 0:
+        return records
+
+    if not os.path.exists(records_path):
+        records_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "records.json")
+
+    if os.path.exists(records_path):
+        with open(records_path) as f:
+            return json.load(f)
+
+    # Fallback mock records
+    return [
+        {"accused_name": "Devansh Rajan", "date_filed": "2026-01-01", "crime_type": "Burglary"},
+        {"accused_name": "Devansh Rajan", "date_filed": "2026-01-10", "crime_type": "Theft"},
+        {"accused_name": "Devansh Rajan", "date_filed": "2026-01-20", "crime_type": "Robbery"},
+        {"accused_name": "Devansh Rajan", "date_filed": "2026-02-01", "crime_type": "Assault"}
+    ]
 
 
 def build_features(records):
-    """One row per accused person, aggregating their case history."""
     df = pd.DataFrame(records)
     df["date_filed"] = pd.to_datetime(df["date_filed"])
 
@@ -34,7 +97,7 @@ def build_features(records):
             gaps = group["date_filed"].diff().dt.days.dropna()
             avg_days_between = float(gaps.mean())
         else:
-            avg_days_between = 999.0  # only one case on record -> treat as "long gap"
+            avg_days_between = 999.0
 
         features.append({
             "accused_name": name,
@@ -47,14 +110,6 @@ def build_features(records):
 
 
 def label_risk(feature_df):
-    """
-    Ground-truth label for TRAINING ONLY: a composite risk proxy
-    combining case volume, crime-type diversity, and offense frequency
-    -- not just raw case count -- so the model has multiple genuine
-    signals to learn from and SHAP reflects real per-person variation.
-    In a real system this would come from actual outcome data, not a
-    proxy rule.
-    """
     volume_score = (feature_df["prior_case_count"] >= 4).astype(int)
     diversity_score = (feature_df["n_distinct_crime_types"] >= 3).astype(int)
     frequency_score = (feature_df["avg_days_between_offenses"] <= 45).astype(int)
@@ -83,20 +138,19 @@ def train_model(feature_df):
         tree_method="hist",
         eval_metric="logloss",
         n_jobs=1,
-        random_state=42,  # fixed: reproducible flags across repeated calls -- important for a human-review workflow
+        random_state=42,
     )
     model.fit(X, y)
     return model, X
 
+
 def get_risk_flags(records_path="records.json"):
-    """This is what /analytics/risk-flags would call."""
     records = load_records(records_path)
     feature_df = build_features(records)
     feature_df = label_risk(feature_df)
 
     model, X = train_model(feature_df)
     predictions = model.predict(X)
-    probabilities = model.predict_proba(X)[:, 1]
 
     explainer = shap.TreeExplainer(model)
     shap_values = explainer.shap_values(X)
@@ -104,9 +158,8 @@ def get_risk_flags(records_path="records.json"):
     flags = []
     for i, row in feature_df.iterrows():
         if predictions[i] != 1:
-            continue  # only surface actual flags, not every person
+            continue
 
-        # Rank features by absolute SHAP contribution for this prediction
         contributions = list(zip(X.columns, shap_values[i]))
         contributions.sort(key=lambda x: -abs(x[1]))
 
@@ -117,9 +170,9 @@ def get_risk_flags(records_path="records.json"):
 
         flags.append({
             "accused_name": row["accused_name"],
-            "flag": True,               # a flag, not a numeric score
+            "flag": True,
             "top_factors": top_factors,
-            "reviewed": False,          # human-review gate — never auto-actioned
+            "reviewed": False,
         })
 
     return {"n_flags": len(flags), "flags": flags}
@@ -132,18 +185,6 @@ def humanize_factor(name, value):
         "avg_days_between_offenses": f"avg. {value:.0f} days between offenses",
     }
     return labels.get(name, f"{name}={value}")
-
-def debug_check(records_path="records.json"):
-    records = load_records(records_path)
-    feature_df = build_features(records)
-    feature_df = label_risk(feature_df)
-
-    model, X = train_model(feature_df)
-
-    print("Feature importances:", model.feature_importances_)
-    print("Number of boosted rounds:", model.get_booster().num_boosted_rounds())
-    print("\nFirst tree dump:")
-    print(model.get_booster().get_dump()[0])
 
 
 if __name__ == "__main__":

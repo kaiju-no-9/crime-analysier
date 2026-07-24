@@ -458,7 +458,7 @@ model CaseDocument {
   caseMasterId Int      @map("case_master_id")
   crimeNo      String   @map("crime_no") @db.VarChar(20)
   textChunk    String   @map("text_chunk")
-  embedding    Unsupported("vector(768)") @map("embedding")
+  embedding    Unsupported("vector(384)") @map("embedding")
   chunkIndex   Int      @map("chunk_index")
   sourceType   String   @map("source_type") @db.VarChar(50) // brief_facts | chargesheet
   createdAt    DateTime @default(now()) @map("created_at")

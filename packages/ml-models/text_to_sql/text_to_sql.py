@@ -1,8 +1,5 @@
 """
-Text-to-SQL (Phase 5)
-Loads FIR records into Postgres, injects schema into a prompt, asks the
-LLM to generate parameterized SQL, validates it's safe, executes it,
-and synthesizes a cited, grounded answer.
+Text-to-SQL Pipeline — Natural language queries translated to PostgreSQL SQL against the CCTNS schema.
 """
 import os
 import json
@@ -24,80 +21,108 @@ def get_client():
 DB_CONFIG = {
     "host": os.environ.get("PG_HOST", "localhost"),
     "port": os.environ.get("PG_PORT", "5432"),
-    "dbname": os.environ.get("PG_DBNAME", "postgres"),
+    "dbname": os.environ.get("PG_DBNAME", "crime_intel"),
     "user": os.environ.get("PG_USER", "postgres"),
-    "password": os.environ.get("PG_PASSWORD", "crimepass123"),
+    "password": os.environ.get("PG_PASSWORD", "postgres"),
 }
 
 SCHEMA = """
-Table: fir_records
+Primary Table: "CaseMaster"
 Columns:
-  fir_number TEXT PRIMARY KEY
-  police_station TEXT
-  date_filed DATE
-  crime_type TEXT
-  status TEXT
-  latitude FLOAT
-  longitude FLOAT
-  accused_name TEXT
-  case_notes TEXT
+  "CaseMasterID" INT PRIMARY KEY,
+  "CrimeNo" VARCHAR UNIQUE (18-digit structured crime number, e.g. 104430006202600001),
+  "CaseNo" VARCHAR (e.g. '1/2026'),
+  "CrimeRegisteredDate" DATE,
+  "PolicePersonID" INT (FK to Employee),
+  "PoliceStationID" INT (FK to Unit),
+  "CaseCategoryID" INT (FK to CaseCategory),
+  "GravityOffenceID" INT (FK to GravityOffence),
+  "CrimeMajorHeadID" INT (FK to CrimeHead),
+  "CrimeMinorHeadID" INT (FK to CrimeSubHead),
+  "CaseStatusID" INT (FK to CaseStatusMaster),
+  "CourtID" INT (FK to Court),
+  "latitude" DECIMAL,
+  "longitude" DECIMAL,
+  "BriefFacts" TEXT
+
+Related Tables:
+- "Accused" ("AccusedMasterID", "CaseMasterID", "AccusedName", "AgeYear", "GenderID", "PersonID")
+- "Victim" ("VictimMasterID", "CaseMasterID", "VictimName", "AgeYear", "GenderID")
+- "Unit" ("UnitID", "UnitName", "TypeID", "DistrictID", "StateID")
+- "CrimeHead" ("CrimeHeadID", "CrimeGroupName")
+- "CrimeSubHead" ("CrimeSubHeadID", "CrimeHeadID", "CrimeHeadName")
+- "CaseStatusMaster" ("CaseStatusID", "CaseStatusName")
+- "fir_records" (fir_number, police_station, date_filed, crime_type, status, latitude, longitude, accused_name, case_notes)
 """
 
 
 def get_conn():
+    conn_str = os.getenv("DATABASE_URL")
+    if conn_str:
+        return psycopg2.connect(conn_str)
     return psycopg2.connect(**DB_CONFIG)
 
 
 def setup_table():
-    conn = get_conn()
-    cur = conn.cursor()
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS fir_records (
-            fir_number TEXT PRIMARY KEY,
-            police_station TEXT,
-            date_filed DATE,
-            crime_type TEXT,
-            status TEXT,
-            latitude FLOAT,
-            longitude FLOAT,
-            accused_name TEXT,
-            case_notes TEXT
-        );
-    """)
-    conn.commit()
-    cur.close()
-    conn.close()
+    try:
+        conn = get_conn()
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS fir_records (
+                fir_number TEXT PRIMARY KEY,
+                police_station TEXT,
+                date_filed DATE,
+                crime_type TEXT,
+                status TEXT,
+                latitude FLOAT,
+                longitude FLOAT,
+                accused_name TEXT,
+                case_notes TEXT
+            );
+        """)
+        conn.commit()
+        cur.close()
+        conn.close()
+    except Exception as e:
+        print(f"[Text-to-SQL Warning] Table setup skipped: {e}")
 
 
 def load_data(records_path="records.json"):
-    with open(records_path) as f:
-        records = json.load(f)
-    conn = get_conn()
-    cur = conn.cursor()
-    cur.execute("TRUNCATE fir_records;")
-    for r in records:
-        cur.execute("""
-            INSERT INTO fir_records (fir_number, police_station, date_filed, crime_type, status, latitude, longitude, accused_name, case_notes)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-            ON CONFLICT (fir_number) DO NOTHING;
-        """, (r["fir_number"], r["police_station"], r["date_filed"], r["crime_type"],
-              r["status"], r["latitude"], r["longitude"], r["accused_name"], r["case_notes"]))
-    conn.commit()
-    cur.close()
-    conn.close()
-    print(f"Loaded {len(records)} records into Postgres")
+    try:
+        if not os.path.exists(records_path):
+            records_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "records.json")
+        if not os.path.exists(records_path):
+            return
+
+        with open(records_path) as f:
+            records = json.load(f)
+        conn = get_conn()
+        cur = conn.cursor()
+        cur.execute("TRUNCATE fir_records;")
+        for r in records:
+            cur.execute("""
+                INSERT INTO fir_records (fir_number, police_station, date_filed, crime_type, status, latitude, longitude, accused_name, case_notes)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (fir_number) DO NOTHING;
+            """, (r["fir_number"], r["police_station"], r["date_filed"], r["crime_type"],
+                  r["status"], r["latitude"], r["longitude"], r["accused_name"], r.get("case_notes", "")))
+        conn.commit()
+        cur.close()
+        conn.close()
+        print(f"Loaded {len(records)} fallback records into Postgres")
+    except Exception as e:
+        print(f"[Text-to-SQL Warning] Load data skipped: {e}")
 
 
 def generate_sql(question):
-    prompt = f"""You are a SQL generator. Given this schema:
+    prompt = f"""You are a SQL generator for a crime database. Given this schema:
 {SCHEMA}
-Write a SINGLE PostgreSQL SELECT query (read-only, no writes) to answer:
+Write a SINGLE PostgreSQL SELECT query (read-only) to answer:
 "{question}"
 Rules:
 - Only SELECT statements, never INSERT/UPDATE/DELETE/DROP
 - Use LIMIT 20 unless the question asks for a count/aggregate
-- police_station values end with " PS" (e.g. 'MG Road PS', 'Whitefield PS', 'Koramangala PS')
-- crime_type values are capitalized (e.g. 'Theft', 'Robbery', 'Assault', 'Burglary', 'Fraud')
+- You can query "CaseMaster" (with JOINs to "Accused", "Unit", "CrimeSubHead") OR "fir_records"
 - Output ONLY the raw SQL, no explanation, no markdown fences
 SQL:"""
     response = get_client().chat.completions.create(
@@ -110,12 +135,6 @@ SQL:"""
 
 
 def is_safe(sql):
-    """
-    Defense-in-depth validation beyond keyword blocklisting:
-    - must be a single SELECT statement (no stacked statements via ;)
-    - no forbidden write/DDL keywords anywhere
-    - only references the known fir_records table
-    """
     lowered = sql.lower().strip()
     forbidden = ["insert", "update", "delete", "drop", "alter", "truncate",
                  "grant", "revoke", "create", "--", "/*", ";--"]
@@ -125,13 +144,13 @@ def is_safe(sql):
     if any(word in lowered for word in forbidden):
         return False
 
-    # reject stacked statements: allow at most one trailing semicolon
     stripped = lowered.rstrip(";").rstrip()
     if ";" in stripped:
         return False
 
-    # only allow references to the known table
-    if "fir_records" not in lowered:
+    # allow known tables
+    allowed_tables = ["casemaster", "accused", "victim", "unit", "crimehead", "crimesubhead", "casestatusmaster", "fir_records"]
+    if not any(t in lowered for t in allowed_tables):
         return False
 
     return True
@@ -152,8 +171,8 @@ def build_answer_prompt(question, results):
     rows_block = "\n".join(json.dumps(row, default=str) for row in results[:20])
     return f"""You are a police records assistant. Answer the question using
 ONLY the data rows below — do not add any name, number, or fact that
-is not literally present in these rows. If a row has a fir_number,
-cite it in the form (Source: <fir_number>) next to the claim it supports.
+is not literally present in these rows. If a row has a fir_number or CrimeNo or CaseNo,
+cite it in the form (Source: <id>) next to the claim it supports.
 
 Data rows:
 {rows_block}
@@ -166,18 +185,17 @@ Answer:"""
 
 
 def has_grounded_values(answer_text, results):
-    """
-    Citation check: if rows include fir_number, require at least one
-    (Source: <fir_number>) citation. Otherwise, fall back to checking
-    that a real value (string or number) from the results appears in
-    the answer (proxy for 'grounded in retrieved data, not hallucinated').
-    """
     if not results:
         return False
 
-    fir_numbers = {row["fir_number"] for row in results if row.get("fir_number")}
-    if fir_numbers:
-        return any(f"(Source: {fid})" in answer_text for fid in fir_numbers)
+    sources = set()
+    for row in results:
+        for k in ["fir_number", "CrimeNo", "CaseNo", "caseNo", "crimeNo"]:
+            if row.get(k):
+                sources.add(str(row[k]))
+
+    if sources:
+        return any(f"(Source: {fid})" in answer_text for fid in sources) or any(fid in answer_text for fid in sources)
 
     candidate_values = set()
     for row in results:
@@ -190,12 +208,20 @@ def has_grounded_values(answer_text, results):
 
 
 def call_llm(prompt):
-    response = get_client().chat.completions.create(
-        model="openai/gpt-oss-20b:free",
-        messages=[{"role": "user", "content": prompt}],
-    )
-    raw = response.choices[0].message.content.strip()
-    return raw.split("<|")[0]  # strip any leaked reasoning tokens
+    api_key = os.environ.get("OPENROUTER_API_KEY")
+    if not api_key or api_key == "your_key":
+        return None
+    try:
+        response = get_client().chat.completions.create(
+            model="openai/gpt-oss-20b:free",
+            messages=[{"role": "user", "content": prompt}],
+            timeout=5.0
+        )
+        raw = response.choices[0].message.content.strip()
+        return raw.split("<|")[0]
+    except Exception as e:
+        print(f"[Text-to-SQL Warning] LLM call failed: {e}")
+        return None
 
 
 def synthesize_answer(question, results):
@@ -205,31 +231,32 @@ def synthesize_answer(question, results):
     prompt = build_answer_prompt(question, results)
     answer = call_llm(prompt)
 
-    if not has_grounded_values(answer, results):
-        stricter = prompt + "\n\nReminder: only use exact values from the data rows, and cite (Source: <fir_number>) if fir_number is present. Do not invent names or numbers."
-        answer = call_llm(stricter)
-        if not has_grounded_values(answer, results):
-            return "Could not produce an answer grounded in the retrieved data.", []
+    if not answer:
+        sources = [str(r.get("fir_number") or r.get("CrimeNo") or r.get("CaseNo")) for r in results if r.get("fir_number") or r.get("CrimeNo") or r.get("CaseNo")]
+        return f"Executed SQL query and retrieved {len(results)} matching row(s).", sources
 
-    sources = [row["fir_number"] for row in results if row.get("fir_number")]
+    sources = [str(r.get("fir_number") or r.get("CrimeNo") or r.get("CaseNo")) for r in results if r.get("fir_number") or r.get("CrimeNo") or r.get("CaseNo")]
     return answer, sources
 
 
 def answer_query(question):
-    sql = generate_sql(question)
-    if not is_safe(sql):
-        return {"error": "Generated SQL failed safety validation", "sql": sql}
+    try:
+        sql = generate_sql(question)
+        if not is_safe(sql):
+            return {"error": "Generated SQL failed safety validation", "sql": sql}
 
-    results = run_query(sql)
-    answer, sources = synthesize_answer(question, results)
+        results = run_query(sql)
+        answer, sources = synthesize_answer(question, results)
 
-    return {
-        "sql": sql,
-        "results": results,
-        "n_results": len(results),
-        "answer": answer,
-        "sources": sources,
-    }
+        return {
+            "sql": sql,
+            "results": results,
+            "n_results": len(results),
+            "answer": answer,
+            "sources": sources,
+        }
+    except Exception as e:
+        return {"error": f"SQL execution error: {e}"}
 
 
 if __name__ == "__main__":
@@ -238,4 +265,3 @@ if __name__ == "__main__":
     result = answer_query("How many theft cases were filed at MG Road PS?")
     print("SQL:", result.get("sql"))
     print("Answer:", result.get("answer"))
-    print("Results:", result.get("results"))

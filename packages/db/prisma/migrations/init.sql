@@ -309,7 +309,7 @@ CREATE TABLE "case_documents" (
     "case_master_id" INTEGER NOT NULL,
     "crime_no" VARCHAR(20) NOT NULL,
     "text_chunk" TEXT NOT NULL,
-    "embedding" vector(768) NOT NULL,
+    "embedding" vector(384) NOT NULL,
     "chunk_index" INTEGER NOT NULL,
     "source_type" VARCHAR(50) NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,

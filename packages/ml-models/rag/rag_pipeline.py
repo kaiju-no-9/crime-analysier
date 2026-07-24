@@ -1,20 +1,30 @@
 """
-RAG Pipeline (Phase 4) — English only, in-memory vector store.
+RAG Pipeline — pgvector PostgreSQL store with in-memory fallback.
 
-chunk -> embed -> store -> retrieve (top-k cosine) -> citation-enforced
-answer -> validate citations exist before returning.
+Ingest & Retrieve:
+1. Searches PostgreSQL pgvector (case_documents table) using cosine distance operator (<=>).
+2. Falls back to precomputed embeddings.json or in-memory vector store if PostgreSQL is offline.
+3. Citation-enforced answer generation via OpenRouter LLM.
 """
 
 import os
 import json
 import numpy as np
+import psycopg2
 from sentence_transformers import SentenceTransformer
 
 MODEL_NAME = "all-MiniLM-L6-v2"
 TOP_K = 5
 
 _model = None
-_store = []  # list of {"fir_number": ..., "text": ..., "embedding": np.array}
+_store = []  # Fallback in-memory list of {"fir_number": ..., "text": ..., "embedding": np.array}
+
+# Database configuration from env
+PG_HOST = os.getenv("PG_HOST", "localhost")
+PG_PORT = os.getenv("PG_PORT", "5432")
+PG_DBNAME = os.getenv("PG_DBNAME", "crime_intel")
+PG_USER = os.getenv("PG_USER", "postgres")
+PG_PASSWORD = os.getenv("PG_PASSWORD", "postgres")
 
 
 def get_model():
@@ -37,9 +47,23 @@ def chunk_text(text, chunk_size=512, overlap=50):
     return chunks
 
 
+def get_pg_connection():
+    try:
+        conn_str = os.getenv("DATABASE_URL")
+        if conn_str:
+            return psycopg2.connect(conn_str)
+        return psycopg2.connect(
+            host=PG_HOST,
+            port=PG_PORT,
+            dbname=PG_DBNAME,
+            user=PG_USER,
+            password=PG_PASSWORD
+        )
+    except Exception as e:
+        return None
+
+
 def _etl_embeddings_path():
-    """Returns the canonical path to the ETL-generated embeddings.json."""
-    # packages/etl/embeddings.json, relative to this file's location
     return os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "..", "..", "etl", "embeddings.json"
@@ -47,18 +71,6 @@ def _etl_embeddings_path():
 
 
 def _load_precomputed_embeddings():
-    """
-    Attempt to load embeddings from packages/etl/embeddings.json.
-    Returns a list of store entries if successful, or None if the file
-    is absent or cannot be parsed (signals caller to fall back to
-    in-memory embedding).
-
-    The ETL file schema is:
-      [{"fir_number": str, "chunk": str, "embedding": [float, ...]}, ...]
-
-    This allows reusing embed_documents.py output instead of re-embedding
-    on every sidecar startup (can save 60+ seconds for 883 records).
-    """
     path = _etl_embeddings_path()
     if not os.path.exists(path):
         return None
@@ -80,17 +92,6 @@ def _load_precomputed_embeddings():
 
 
 def ingest_records(records_path="records.json"):
-    """
-    Populate the in-memory vector store. Strategy (in order):
-    1. Load from packages/etl/embeddings.json (precomputed by embed_documents.py).
-       This avoids re-embedding on every sidecar startup.
-    2. If not available, compute embeddings in-memory from records_path
-       (original behaviour — always works, just slower on startup).
-
-    To connect the two: run embed_documents.py once after seeding data,
-    then the RAG pipeline will automatically pick up its output on the next
-    sidecar restart.
-    """
     global _store
     precomputed = _load_precomputed_embeddings()
     if precomputed is not None:
@@ -98,20 +99,78 @@ def ingest_records(records_path="records.json"):
         return
 
     # Fallback: compute in-memory
+    if not os.path.exists(records_path):
+        records_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "records.json")
+
     model = get_model()
-    with open(records_path) as f:
-        records = json.load(f)
+    if os.path.exists(records_path):
+        with open(records_path) as f:
+            records = json.load(f)
 
-    _store = []
-    for rec in records:
-        for chunk in chunk_text(rec["case_notes"]):
-            emb = model.encode(chunk)
-            _store.append({"fir_number": rec["fir_number"], "text": chunk, "embedding": emb})
+        _store = []
+        for rec in records:
+            text = rec.get("case_notes", "")
+            if not text:
+                continue
+            for chunk in chunk_text(text):
+                emb = model.encode(chunk)
+                _store.append({"fir_number": rec.get("fir_number", "1/2026"), "text": chunk, "embedding": emb})
 
-    print(f"[RAG] Ingested {len(_store)} chunks in-memory from {len(records)} records")
+        print(f"[RAG] Ingested {len(_store)} chunks in-memory from {len(records)} records")
+
+
+def retrieve_pgvector(query, top_k=TOP_K, min_sim=0.25):
+    """Retrieve top-k relevant document chunks directly from PostgreSQL pgvector table."""
+    conn = get_pg_connection()
+    if not conn:
+        return None
+
+    try:
+        model = get_model()
+        q_emb = model.encode(query).tolist()
+
+        cursor = conn.cursor()
+        # Cosine distance operator (<=>). Similarity = 1 - distance
+        cursor.execute("""
+            SELECT crime_no, text_chunk, 1 - (embedding <=> %s::vector) AS similarity
+            FROM case_documents
+            ORDER BY embedding <=> %s::vector
+            LIMIT %s;
+        """, (str(q_emb), str(q_emb), top_k))
+
+        rows = cursor.fetchall()
+        cursor.close()
+        conn.close()
+
+        if not rows:
+            return None
+
+        results = []
+        for crime_no, chunk_text, similarity in rows:
+            if similarity >= min_sim:
+                results.append({
+                    "fir_number": crime_no,
+                    "text": chunk_text,
+                    "similarity": float(similarity)
+                })
+        return results
+    except Exception as e:
+        print(f"[RAG Warning] pgvector query failed ({e}), falling back to in-memory search.")
+        if conn:
+            conn.close()
+        return None
 
 
 def retrieve(query, top_k=TOP_K, min_sim=0.25):
+    # Try pgvector search first
+    pg_results = retrieve_pgvector(query, top_k=top_k, min_sim=min_sim)
+    if pg_results is not None and len(pg_results) > 0:
+        return pg_results
+
+    # Fallback to in-memory cosine search
+    if not _store:
+        ingest_records()
+
     model = get_model()
     q_emb = model.encode(query)
 
@@ -164,6 +223,7 @@ def get_client():
         )
     return _client
 
+
 def call_llm(prompt):
     api_key = os.environ.get("OPENROUTER_API_KEY")
     if not api_key or api_key == "your_key":
@@ -180,6 +240,7 @@ def call_llm(prompt):
         print(f"[RAG Warning] OpenRouter API call failed: {e}")
         return None
 
+
 def answer_query(query):
     chunks = retrieve(query)
     if not chunks:
@@ -194,7 +255,7 @@ def answer_query(query):
         top = chunks[0]
         answer = (
             f"Retrieved {len(chunks)} related record(s) from the crime database "
-            f"(e.g. {top['fir_number']} at {top.get('police_station', 'unknown station')}), "
+            f"(e.g. {top['fir_number']}), "
             f"but no language model is configured to summarize them. "
             f"Set OPENROUTER_API_KEY to enable full natural-language answers."
         )
@@ -214,4 +275,3 @@ if __name__ == "__main__":
     result = answer_query("What thefts happened near a market street?")
     print(result["answer"])
     print("\nSources:", result["sources"])
-    
