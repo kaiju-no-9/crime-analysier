@@ -7,6 +7,8 @@ import { useHotspots } from "@/hooks/use-analytics";
 
 const CRIME_TYPES = ["All Crime Heads", "Theft", "Robbery", "Assault", "NDPS"];
 
+
+
 export default function HotspotsMap() {
   const [lassoActive, setLassoActive] = useState(false);
   const [timeValue, setTimeValue] = useState(50);
@@ -22,20 +24,26 @@ export default function HotspotsMap() {
     return "#22c55e";
   };
 
-  // Normalise lat/lng: backend may return { lat, lng } or { latitude, longitude }
-  const spots = (hotspots ?? []).map((s, i) => ({
-    id: s.id ?? i,
+  // Normalise lat/lng: backend returns { clusters: [...] } or array from Python ML sidecar
+  const rawClusters = Array.isArray(hotspots) 
+    ? hotspots 
+    : (hotspots as any)?.clusters ?? (hotspots as any)?.sql_grid_hotspots ?? [];
+
+  const parsedSpots = rawClusters.map((s: any, i: number) => ({
+    id: s.cluster_id ?? s.id ?? i,
     position: [
-      (s as any).lat ?? (s as any).latitude ?? 12.9716 + (Math.random() - 0.5) * 0.2,
-      (s as any).lng ?? (s as any).longitude ?? 77.5946 + (Math.random() - 0.5) * 0.2,
+      Number(s.center_lat ?? s.lat ?? s.latitude ?? 12.9716),
+      Number(s.center_lon ?? s.lng ?? s.longitude ?? 77.5946),
     ] as [number, number],
-    intensity: s.intensity ?? 0.5,
-    type: s.crimeType ?? "Unknown",
-    count: s.count ?? 0,
+    intensity: Number(s.intensity ?? Math.min(1, (s.case_count ?? 10) / 60)),
+    type: s.crimeType ?? s.crime_head ?? "Cluster",
+    count: Number(s.case_count ?? s.count ?? 1),
   }));
 
+  const spots = parsedSpots;
+
   return (
-    <div className="relative h-full w-full flex flex-col">
+    <div className="relative h-full w-full min-h-[500px] flex flex-col overflow-hidden bg-background">
       {/* Toolbar */}
       <div className="min-h-10 py-2 border-b border-border bg-card flex flex-col sm:flex-row sm:items-center justify-between px-4 shrink-0 z-10 gap-2">
         <div className="flex items-center gap-3">
@@ -74,12 +82,12 @@ export default function HotspotsMap() {
         </div>
       </div>
 
-      {/* Map */}
-      <div className="flex-1 relative z-0">
+      {/* Map Container */}
+      <div className="flex-1 w-full relative z-0 min-h-[450px]">
         <MapContainer 
           center={[12.9716, 77.5946]} 
           zoom={12} 
-          style={{ height: "100%", width: "100%" }}
+          style={{ height: "100%", width: "100%", minHeight: "450px" }}
           zoomControl={false}
         >
           <TileLayer

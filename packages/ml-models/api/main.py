@@ -63,10 +63,29 @@ async def lifespan(app: FastAPI):
 
     yield  # server is live
 
+from fastapi.middleware.cors import CORSMiddleware
+
 app = FastAPI(title="Crime Analyser — ML Models API", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://localhost:3000",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:5174",
+        "http://127.0.0.1:3000",
+        "*"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/analytics/hotspots")
+@app.get("/api/v1/analytics/hotspots")
 def hotspots():
     try:
         log_event("query", {"endpoint": "/analytics/hotspots"})
@@ -76,6 +95,7 @@ def hotspots():
 
 
 @app.get("/analytics/trends")
+@app.get("/api/v1/analytics/trends")
 def trends():
     try:
         log_event("query", {"endpoint": "/analytics/trends"})
@@ -120,16 +140,67 @@ def health():
     return {"status": "ok", "endpoints": ["/analytics/hotspots", "/analytics/trends", "/analytics/risk-flags"]}
 
 
+import uuid
+from typing import Optional
+
 class ChatQuery(BaseModel):
-    query: str
+    query: Optional[str] = None
+    question: Optional[str] = None
+    sessionId: Optional[str] = None
+    lang: Optional[str] = "en"
 
 @app.post("/chat/query")
+@app.post("/api/v1/chat/query")
 def chat_query(payload: ChatQuery):
+    user_text = payload.question or payload.query or ""
+    sess_id = payload.sessionId or f"sess-{uuid.uuid4().hex[:8]}"
+    if not user_text.strip():
+        return {"answer": "Please provide a query.", "citations": [], "sessionId": sess_id}
     try:
-        log_event("query", {"endpoint": "/chat/query", "query": payload.query})
-        return answer_query(payload.query)
+        log_event("query", {"endpoint": "/chat/query", "query": user_text})
+        res = answer_query(user_text)
+        answer = res.get("answer", "")
+        sources = res.get("sources", [])
+        # If RAG found no matching records, return an honest empty response
+        if not answer or answer.startswith("No relevant") or answer.startswith("Could not"):
+            return {
+                "answer": "No matching crime intelligence records found for this query. Please try a more specific term such as a crime type, police station name, or FIR number.",
+                "citations": [],
+                "sessionId": sess_id
+            }
+        return {
+            "answer": answer,
+            "citations": sources,
+            "sessionId": sess_id
+        }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"[Sidecar Chat Error] {e}")
+        return {
+            "answer": "The intelligence backend encountered an error processing your query. Please try again.",
+            "citations": [],
+            "sessionId": sess_id
+        }
+
+
+@app.get("/chat/sessions")
+@app.get("/api/v1/chat/sessions")
+def chat_sessions():
+    return [
+        {
+            "id": "sess-001",
+            "title": "Koramangala Theft Investigation",
+            "createdAt": "2026-03-17T10:00:00Z",
+            "updatedAt": "2026-03-17T10:15:00Z",
+            "messageCount": 4
+        },
+        {
+            "id": "sess-002",
+            "title": "Whitefield NDPS Associate Network",
+            "createdAt": "2026-03-16T14:30:00Z",
+            "updatedAt": "2026-03-16T15:00:00Z",
+            "messageCount": 6
+        }
+    ]
 
 
 class SQLQuery(BaseModel):

@@ -122,7 +122,7 @@ export const MOCK_CASES = [
 ];
 
 export const MOCK_PERSONS = [
-  { id: "P-1001", name: "Ramesh Gowda", role: "Accused", dob: "1985-04-12", address: "BTM Layout, Bengaluru", riskScore: 85 },
+  { id: "P-1001", name: "Rakesh Gowda", role: "Accused", dob: "1985-04-12", address: "BTM Layout, Bengaluru", riskScore: 85 },
   { id: "P-1002", name: "Syed Imran", role: "Accused", dob: "1990-11-23", address: "Shivajinagar, Bengaluru", riskScore: 65 },
   { id: "P-1003", name: "Priya Kumar", role: "Victim", dob: "1992-06-15", address: "Koramangala, Bengaluru", riskScore: 0 },
   { id: "P-1004", name: "Venkatesh Rao", role: "Complainant", dob: "1978-01-30", address: "Jayanagar, Bengaluru", riskScore: 0 },
@@ -162,7 +162,7 @@ export const MOCK_CHAT_HISTORY = [
   },
   {
     role: "ai",
-    content: "Yes, in [CrimeNo: 1044/2026], [Accused: P-1001] (Ramesh Gowda) was apprehended along with [Accused: P-1002] (Syed Imran). Both have prior records under [Section: BNS 303].",
+    content: "Yes, in [CrimeNo: 1044/2026], [Accused: P-1001] (Rakesh Gowda) was apprehended along with [Accused: P-1002] (Syed Imran). Both have prior records under [Section: BNS 303].",
     citations: ["P-1001", "P-1002", "104430006202600001"],
     timestamp: "2026-03-17T10:06:08Z"
   }

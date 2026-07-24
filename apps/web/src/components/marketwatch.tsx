@@ -22,7 +22,7 @@ const INITIAL_WATCHLISTS: Record<number, WatchlistScrip[]> = {
     { symbol: "HDFCBANK", exchange: "NSE", ltp: 1680.50, change: -3.10, changePercent: -0.18 },
     { symbol: "CASE-1044/26", exchange: "KSP", ltp: 88.00, change: 5.20, changePercent: 6.28 },
     { symbol: "CASE-1051/26", exchange: "KSP", ltp: 65.00, change: -2.10, changePercent: -3.13 },
-    { symbol: "RAMESH GOWDA", exchange: "KSP", ltp: 92.50, change: 8.00, changePercent: 9.46 }
+    { symbol: "RAKESH GOWDA", exchange: "KSP", ltp: 92.50, change: 8.00, changePercent: 9.46 }
   ],
   2: [
     { symbol: "SBIN", exchange: "NSE", ltp: 785.40, change: 4.20, changePercent: 0.54 },

@@ -52,3 +52,21 @@
 {"timestamp": "2026-07-23T17:21:42.940983+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
 {"timestamp": "2026-07-23T17:21:43.010845+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "admin"}}
 {"timestamp": "2026-07-23T17:21:43.336992+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "Show theft cases"}}
+{"timestamp": "2026-07-24T04:25:46.066864+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-24T04:29:42.930682+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-24T04:29:45.248092+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-24T04:30:42.044217+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "Theft cases in Koramangala PS"}}
+{"timestamp": "2026-07-24T04:31:35.020154+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "Summarize theft cases registered in Bengaluru South last week"}}
+{"timestamp": "2026-07-24T04:53:04.090680+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-24T04:53:04.090249+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-24T04:53:04.090658+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "What theft cases happened in Koramangala?"}}
+{"timestamp": "2026-07-24T04:53:04.090758+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "What theft cases happened in Koramangala?"}}
+{"timestamp": "2026-07-24T04:57:32.645052+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "BANANA"}}
+{"timestamp": "2026-07-24T04:57:32.645121+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "banana "}}
+{"timestamp": "2026-07-24T05:16:57.346283+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "banana"}}
+{"timestamp": "2026-07-24T05:16:57.346095+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "banana"}}
+{"timestamp": "2026-07-24T05:16:57.347150+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "banana"}}
+{"timestamp": "2026-07-24T05:16:57.657888+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "pen spatial analytics page. Select police divisions or date range filters."}}
+{"timestamp": "2026-07-24T05:19:37.579618+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": " Search by FIR number (FIR-2026-0892), suspect name (Ramesh Gowda), or police station (Koramangala)."}}
+{"timestamp": "2026-07-24T05:20:35.497982+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "continue\n"}}
+{"timestamp": "2026-07-24T05:20:53.896506+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": " Search by FIR number (FIR-2026-0892), suspect name (Ramesh Gowda), or police station (Koramangala).\n"}}

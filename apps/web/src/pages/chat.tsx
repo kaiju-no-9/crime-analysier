@@ -30,9 +30,9 @@ export default function Chat() {
 
   const suggestionChips = [
     "Theft cases in Koramangala PS",
-    "Known associates of Ramesh Gowda (P-1001)",
     "High-risk hotspot areas in Bengaluru South",
-    "Active fraud investigations under BNS 316"
+    "Active burglary investigations",
+    "Recent property offense FIRs"
   ];
 
   useEffect(() => {
@@ -61,10 +61,14 @@ export default function Chat() {
             timestamp: new Date().toISOString(),
           }]);
         },
-        onError: () => {
+        onError: (err) => {
+          const isNetworkError = (err as any)?.code === 'ERR_NETWORK' || (err as any)?.message?.includes('Network Error');
           setMessages(prev => [...prev, {
             role: "ai",
-            content: "⚠️ Unable to reach the intelligence backend. Please check the API server is running.",
+            content: isNetworkError
+              ? "Unable to reach the intelligence backend. Please ensure the Python API server is running on port 8000:\n\n```\nPYTHONPATH=packages/ml-models/api uvicorn main:app --reload --port 8000\n```"
+              : "The query could not be processed. Please try rephrasing or check the backend logs for details.",
+            citations: [],
             timestamp: new Date().toISOString(),
           }]);
         },

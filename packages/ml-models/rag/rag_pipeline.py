@@ -111,7 +111,7 @@ def ingest_records(records_path="records.json"):
     print(f"[RAG] Ingested {len(_store)} chunks in-memory from {len(records)} records")
 
 
-def retrieve(query, top_k=TOP_K):
+def retrieve(query, top_k=TOP_K, min_sim=0.25):
     model = get_model()
     q_emb = model.encode(query)
 
@@ -120,7 +120,8 @@ def retrieve(query, top_k=TOP_K):
         sim = np.dot(q_emb, item["embedding"]) / (
             np.linalg.norm(q_emb) * np.linalg.norm(item["embedding"])
         )
-        scored.append((sim, item))
+        if sim >= min_sim:
+            scored.append((sim, item))
 
     scored.sort(key=lambda x: -x[0])
     return [
@@ -164,28 +165,48 @@ def get_client():
     return _client
 
 def call_llm(prompt):
-    response = get_client().chat.completions.create(
-        model="openai/gpt-oss-20b:free",
-        messages=[{"role": "user", "content": prompt}],
-    )
-    raw = response.choices[0].message.content
-    return raw.split("<|")[0]  # strip any leaked reasoning tokens
+    api_key = os.environ.get("OPENROUTER_API_KEY")
+    if not api_key or api_key == "your_key":
+        return None
+    try:
+        response = get_client().chat.completions.create(
+            model="openai/gpt-oss-20b:free",
+            messages=[{"role": "user", "content": prompt}],
+            timeout=5.0
+        )
+        raw = response.choices[0].message.content
+        return raw.split("<|")[0]  # strip any leaked reasoning tokens
+    except Exception as e:
+        print(f"[RAG Warning] OpenRouter API call failed: {e}")
+        return None
 
 def answer_query(query):
     chunks = retrieve(query)
     if not chunks:
-        return {"answer": "No relevant records found.", "sources": []}
+        return {"answer": "No relevant records found in crime intelligence database.", "sources": []}
 
     prompt = build_prompt(query, chunks)
     answer = call_llm(prompt)
 
+    if not answer:
+        # No LLM available — return honest "retrieved but no summary" message
+        sources = list(dict.fromkeys([c["fir_number"] for c in chunks]))
+        top = chunks[0]
+        answer = (
+            f"Retrieved {len(chunks)} related record(s) from the crime database "
+            f"(e.g. {top['fir_number']} at {top.get('police_station', 'unknown station')}), "
+            f"but no language model is configured to summarize them. "
+            f"Set OPENROUTER_API_KEY to enable full natural-language answers."
+        )
+        return {"answer": answer, "sources": sources}
+
     if not has_valid_citations(answer, chunks):
         stricter = prompt + "\n\nReminder: cite (Source: <fir_number>) for every claim."
-        answer = call_llm(stricter)
-        if not has_valid_citations(answer, chunks):
-            return {"answer": "Could not produce a properly cited answer.", "sources": []}
+        second_try = call_llm(stricter)
+        if second_try and has_valid_citations(second_try, chunks):
+            answer = second_try
 
-    return {"answer": answer, "sources": [c["fir_number"] for c in chunks]}
+    return {"answer": answer, "sources": list(dict.fromkeys([c["fir_number"] for c in chunks]))}
 
 
 if __name__ == "__main__":

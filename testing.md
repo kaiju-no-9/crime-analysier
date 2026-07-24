@@ -64,12 +64,19 @@ Open your browser at: **`http://localhost:5173`** (or port specified in terminal
    ```bash
    docker compose up -d
    ```
-2. **Start FastAPI Backend Engine**:
+2. **Start FastAPI ML Engine**:
    ```bash
    source venv/bin/activate
-   uvicorn apps.api.app.main:app --reload --port 8000
+   PYTHONPATH=packages/ml-models/api uvicorn main:app --reload --port 8000
    ```
-3. **Start Web Frontend**:
+   *(Or navigate into the API directory first: `cd packages/ml-models/api && uvicorn main:app --reload --port 8000`)*
+
+3. **Start Node.js Express API** *(Optional)*:
+   ```bash
+   npm run dev --workspace=api
+   ```
+
+4. **Start Web Frontend**:
    ```bash
    npm --prefix apps/web run dev
    ```

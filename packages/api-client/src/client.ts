@@ -17,9 +17,9 @@ import type { AxiosInstance, InternalAxiosRequestConfig, AxiosResponse } from 'a
 const resolveBaseURL = (): string => {
   try {
     // @ts-ignore – Vite env
-    return import.meta.env?.VITE_API_URL ?? 'http://localhost:3000/api/v1';
+    return import.meta.env?.VITE_API_URL ?? 'http://localhost:8000';
   } catch {
-    return 'http://localhost:3000/api/v1';
+    return 'http://localhost:8000';
   }
 };
 

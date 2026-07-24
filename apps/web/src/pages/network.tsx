@@ -20,7 +20,7 @@ const mockNodes: NetworkNode[] = [
   { id: "c3", label: "Case 1045/2026", type: "case", details: { station: "Whitefield PS", section: "BNS 309 (Robbery)", status: "Chargesheeted" } },
   
   // Accused & Suspects
-  { id: "p1", label: "Ramesh Gowda", type: "accused", risk: "high", riskScore: 88, details: { address: "BTM Layout, Bengaluru", section: "BNS 303, BNS 305" } },
+  { id: "p1", label: "Rakesh Gowda", type: "accused", risk: "high", riskScore: 88, details: { address: "BTM Layout, Bengaluru", section: "BNS 303, BNS 305" } },
   { id: "p2", label: "Syed Imran", type: "accused", risk: "medium", riskScore: 65, details: { address: "Shivajinagar, Bengaluru", section: "BNS 303" } },
   { id: "p3", label: "Kiran Shetty", type: "accused", risk: "low", riskScore: 35, details: { address: "Whitefield, Bengaluru", section: "BNS 316" } },
   { id: "p4", label: "Mohammed Ali", type: "accused", risk: "high", riskScore: 92, details: { address: "Frazer Town, Bengaluru", section: "BNS 309" } },

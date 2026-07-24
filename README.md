@@ -87,10 +87,11 @@ pip install -r requirements.txt
 ### 5. Run the Project
 * Run the Next.js frontend in development mode:
   ```bash
-  npm run dev --workspace=web
+  npm --prefix apps/web run dev
   ```
 * Run the FastAPI backend:
   ```bash
-  source .venv/bin/activate
-  uvicorn apps.api.app.main:app --reload
+  source venv/bin/activate
+  PYTHONPATH=packages/ml-models/api uvicorn main:app --reload --port 8000
   ```
+  *(or `cd packages/ml-models/api && uvicorn main:app --reload --port 8000`)*
