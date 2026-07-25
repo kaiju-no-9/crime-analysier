@@ -1,0 +1,21 @@
+{
+  "groups": {
+    "workspace": "ಕಾರ್ಯಸ್ಥಳ (Workspace)",
+    "analytics": "ವಿಶ್ಲೇಷಣೆ (Analytics)",
+    "intelligence": "ಗುಪ್ತಚರ (Intelligence)",
+    "administration": "ಆಡಳಿತ (Administration)"
+  },
+  "items": {
+    "dashboard": "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
+    "chat": "ಎಐ ಚಾಟ್ (AI Chat)",
+    "caseSearch": "ಪ್ರಕರಣ ಶೋಧನೆ",
+    "hotspots": "ಅಪರಾಧ ಹಾಟ್‌ಸ್ಪಾಟ್‌ಗಳು",
+    "trends": "ಟ್ರೆಂಡ್‌ಗಳು ಮತ್ತು ಮುನ್ಸೂಚನೆ",
+    "demographics": "ಜನಸಂಖ್ಯಾಶಾಸ್ತ್ರ",
+    "network": "ನೆಟ್‌ವರ್ಕ್ ಗ್ರಾಫ್",
+    "riskFlags": "ಅಪಾಯದ ಫ್ಲ್ಯಾಗ್ಗಳು",
+    "userDirectory": "ಬಳಕೆದಾರರ ಡೈರೆಕ್ಟರಿ",
+    "auditLog": "ಆಡಿಟ್ ಲಾಗ್",
+    "systemHealth": "ಸಿಸ್ಟಮ್ ಆರೋಗ್ಯ"
+  }
+}

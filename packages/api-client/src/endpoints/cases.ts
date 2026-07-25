@@ -34,9 +34,9 @@ export const casesApi = {
     return data;
   },
 
-  async getCase(caseId: string): Promise<Case> {
-    const { data } = await apiClient.get<Case>(`/cases/${caseId}`);
-    return data;
+  async getCase(caseId: string): Promise<any> {
+    const { data } = await apiClient.get<any>(`/cases/${encodeURIComponent(caseId)}`);
+    return (data as any)?.data ?? data;
   },
 
   async getAccused(caseId: string): Promise<Accused[]> {
@@ -81,8 +81,8 @@ export const casesApi = {
     return data;
   },
 
-  async getNetwork(caseId: string): Promise<CaseNetwork> {
-    const { data } = await apiClient.get<CaseNetwork>(`/cases/${caseId}/network`);
-    return data;
+  async getNetwork(caseId: string): Promise<any> {
+    const { data } = await apiClient.get<any>(`/cases/${encodeURIComponent(caseId)}/network`);
+    return (data as any)?.data ?? data;
   },
 };

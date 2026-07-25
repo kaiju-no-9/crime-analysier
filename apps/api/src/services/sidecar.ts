@@ -111,6 +111,7 @@ async function sidecarFetch<T>(
     const res = await fetch(url, {
       ...options,
       headers,
+      signal: AbortSignal.timeout(60000),
     });
     const json = await res.json() as T;
     if (!res.ok) {
@@ -199,7 +200,10 @@ export async function sidecarKannadaQuery(
  * also runs a SQL grid-based clustering. Both are returned to the frontend.
  */
 export async function sidecarHotspots(): Promise<SidecarHotspotsResult> {
-  return sidecarFetch<SidecarHotspotsResult>("/analytics/hotspots");
+  const res = await sidecarFetch<any>("/analytics/hotspots");
+  if (res?.error) return { hotspots: [], error: res.error };
+  const clusters = Array.isArray(res) ? res : res?.clusters ?? res?.hotspots ?? [];
+  return { hotspots: clusters, noise_count: res?.n_noise_points ?? res?.noise_count ?? 0 };
 }
 
 /**

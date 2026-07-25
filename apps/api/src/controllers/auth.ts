@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { prisma } from "db";
+import { env } from "../../config/env.js";
 import { sendSuccess, sendError } from "../lib/response.js";
 import {
   loginViaKeycloak,
@@ -34,6 +35,23 @@ function extractExp(token: string): number | null {
 
 export async function login(req: Request, res: Response): Promise<void> {
   const { email, password } = req.body;
+
+  if (env.DEV_AUTH_BYPASS === "true") {
+    // Attach a synthetic admin user so development is keycloak-independent
+    sendSuccess(res, {
+      token: "dev-bypass-token",
+      refresh_token: "dev-bypass-refresh-token",
+      user: {
+        id: "dev-bypass-user",
+        name: "Developer Admin",
+        email: email,
+        roles: ["admin"],
+        role: "admin",
+      },
+      expires_in: 3600,
+    });
+    return;
+  }
 
   try {
     const kcTokens = await loginViaKeycloak(email, password);

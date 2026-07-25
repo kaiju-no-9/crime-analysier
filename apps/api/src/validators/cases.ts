@@ -16,7 +16,7 @@ export const listCasesQuery = paginationQuery.extend({
 });
 
 export const caseIdParam = z.object({
-  case_id: z.coerce.number().int(),
+  case_id: z.string().min(1),
 });
 
 export const similarCasesQuery = z.object({

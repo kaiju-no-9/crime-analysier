@@ -232,7 +232,7 @@ def call_llm(prompt):
         response = get_client().chat.completions.create(
             model="openai/gpt-oss-20b:free",
             messages=[{"role": "user", "content": prompt}],
-            timeout=5.0
+            timeout=30.0
         )
         raw = response.choices[0].message.content
         return raw.split("<|")[0]  # strip any leaked reasoning tokens

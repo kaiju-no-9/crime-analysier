@@ -18,6 +18,7 @@ Relationships written:
 """
 
 import os
+from decimal import Decimal
 import psycopg2
 from neo4j import GraphDatabase
 
@@ -45,6 +46,16 @@ def get_pg_connection():
     )
 
 
+def sanitize_dict(d: dict) -> dict:
+    clean = {}
+    for k, v in d.items():
+        if isinstance(v, Decimal):
+            clean[k] = float(v)
+        else:
+            clean[k] = v
+    return clean
+
+
 def fetch_records_from_postgres():
     """Fetch CCTNS CaseMaster records joined with related entities, with fallback to fir_records."""
     conn = get_pg_connection()
@@ -57,8 +68,8 @@ def fetch_records_from_postgres():
                 c."CrimeNo",
                 c."CaseNo",
                 c."CrimeRegisteredDate"::text AS date_filed,
-                c.latitude,
-                c.longitude,
+                c.latitude::float AS latitude,
+                c.longitude::float AS longitude,
                 c."BriefFacts" AS case_notes,
                 u."UnitName" AS police_station,
                 sh."CrimeHeadName" AS crime_type,
@@ -75,7 +86,7 @@ def fetch_records_from_postgres():
             LEFT JOIN "Employee" e ON c."PolicePersonID" = e."EmployeeID";
         """)
         cols = [d[0] for d in cur.description]
-        rows = [dict(zip(cols, row)) for row in cur.fetchall()]
+        rows = [sanitize_dict(dict(zip(cols, row))) for row in cur.fetchall()]
         cur.close()
         conn.close()
         if rows:
@@ -87,7 +98,7 @@ def fetch_records_from_postgres():
     try:
         cur.execute("""
             SELECT fir_number AS "CrimeNo", police_station, date_filed::text, crime_type,
-                   status, latitude, longitude, accused_name,
+                   status, latitude::float AS latitude, longitude::float AS longitude, accused_name,
                    victim_name, investigating_officer
             FROM fir_records;
         """)
@@ -95,12 +106,12 @@ def fetch_records_from_postgres():
         conn.rollback()
         cur.execute("""
             SELECT fir_number AS "CrimeNo", police_station, date_filed::text, crime_type,
-                   status, latitude, longitude, accused_name
+                   status, latitude::float AS latitude, longitude::float AS longitude, accused_name
             FROM fir_records;
         """)
 
     cols = [d[0] for d in cur.description]
-    rows = [dict(zip(cols, row)) for row in cur.fetchall()]
+    rows = [sanitize_dict(dict(zip(cols, row))) for row in cur.fetchall()]
     cur.close()
     conn.close()
     return rows
@@ -115,8 +126,9 @@ def rebuild_graph(records):
 
             case_accused_map: dict[str, list[str]] = {}
 
-            for r in records:
-                fir = r.get("CrimeNo") or r.get("fir_number") or "UNKNOWN"
+            for raw in records:
+                r = sanitize_dict(raw)
+                fir = str(r.get("CrimeNo") or r.get("fir_number") or "UNKNOWN")
 
                 # --- Case node ---
                 session.run("""
@@ -127,9 +139,9 @@ def rebuild_graph(records):
                         c.status = $status,
                         c.latitude = $latitude,
                         c.longitude = $longitude
-                """, fir_number=fir, police_station=r.get("police_station", "Unknown PS"),
-                     date_filed=str(r.get("date_filed", "")), crime_type=r.get("crime_type", "General"),
-                     status=r.get("status", "open"), latitude=r.get("latitude"), longitude=r.get("longitude"))
+                """, fir_number=fir, police_station=str(r.get("police_station", "Unknown PS")),
+                     date_filed=str(r.get("date_filed", "")), crime_type=str(r.get("crime_type", "General")),
+                     status=str(r.get("status", "open")), latitude=r.get("latitude"), longitude=r.get("longitude"))
 
                 # --- Unit node ---
                 station = r.get("police_station")
@@ -138,10 +150,10 @@ def rebuild_graph(records):
                         MERGE (u:Unit {name: $station})
                         MERGE (c:Case {fir_number: $fir_number})
                         MERGE (c)-[:REGISTERED_AT]->(u)
-                    """, station=station, fir_number=fir)
+                    """, station=str(station), fir_number=fir)
 
                 # --- Accused node + ACCUSED_IN ---
-                accused_name = r.get("accused_name") or "Unknown"
+                accused_name = str(r.get("accused_name") or "Unknown")
                 session.run("""
                     MERGE (a:Accused {name: $accused_name})
                     MERGE (c:Case {fir_number: $fir_number})
@@ -157,7 +169,7 @@ def rebuild_graph(records):
                         MERGE (v:Victim {name: $victim_name})
                         MERGE (c:Case {fir_number: $fir_number})
                         MERGE (v)-[:VICTIM_IN]->(c)
-                    """, victim_name=victim_name, fir_number=fir)
+                    """, victim_name=str(victim_name), fir_number=fir)
 
                 # --- Employee node + REGISTERED_BY ---
                 officer = r.get("investigating_officer")
@@ -166,7 +178,7 @@ def rebuild_graph(records):
                         MERGE (e:Employee {name: $officer})
                         MERGE (c:Case {fir_number: $fir_number})
                         MERGE (c)-[:REGISTERED_BY]->(e)
-                    """, officer=officer, fir_number=fir)
+                    """, officer=str(officer), fir_number=fir)
 
             # --- CO_ACCUSED (derived) ---
             for fir, accused_list in case_accused_map.items():
@@ -180,27 +192,24 @@ def rebuild_graph(records):
                             MERGE (a2)-[:CO_ACCUSED]->(a1)
                         """, name1=unique_accused[i], name2=unique_accused[j])
 
-    finally:
         driver.close()
+        return {"status": "ok", "records_synced": len(records)}
+    except Exception as e:
+        driver.close()
+        return {"status": "error", "stage": "neo4j_write", "detail": str(e)}
 
 
 def run():
-    try:
-        records = fetch_records_from_postgres()
-    except Exception as e:
-        return {"status": "error", "stage": "postgres_fetch", "detail": str(e)}
-
-    try:
-        rebuild_graph(records)
-    except Exception as e:
-        return {"status": "error", "stage": "neo4j_write", "detail": str(e)}
-
-    return {"status": "ok", "records_synced": len(records)}
-
-
-if __name__ == "__main__":
-    result = run()
+    print("Starting Relational-to-Graph ETL...")
+    records = fetch_records_from_postgres()
+    print(f"Fetched {len(records)} case records from PostgreSQL")
+    result = rebuild_graph(records)
     if result["status"] == "ok":
         print(f"Synced {result['records_synced']} records from Postgres into Neo4j")
     else:
-        print(f"Sync failed at {result['stage']}: {result['detail']}")
+        print(f"ETL Warning: {result}")
+    return result
+
+
+if __name__ == "__main__":
+    run()

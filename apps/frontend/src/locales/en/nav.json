@@ -1,0 +1,21 @@
+{
+  "groups": {
+    "workspace": "Workspace",
+    "analytics": "Analytics",
+    "intelligence": "Intelligence",
+    "administration": "Administration"
+  },
+  "items": {
+    "dashboard": "Dashboard",
+    "chat": "AI Chat",
+    "caseSearch": "Case Search",
+    "hotspots": "Crime Hotspots",
+    "trends": "Trends & Forecast",
+    "demographics": "Demographics",
+    "network": "Network Graph",
+    "riskFlags": "Risk Flags",
+    "userDirectory": "User Directory",
+    "auditLog": "Audit Log",
+    "systemHealth": "System Health"
+  }
+}

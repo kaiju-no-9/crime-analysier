@@ -21,10 +21,15 @@ import type {
 } from '../types.js';
 
 export const analyticsApi = {
-  async getHotspots(params?: HotspotsParams): Promise<HotspotCluster[]> {
-    const { data } = await apiClient.get<HotspotCluster[]>('/analytics/hotspots', { params });
-    // Normalise — backend may return { clusters: [...] } or a bare array
-    return Array.isArray(data) ? data : (data as any).clusters ?? [];
+  async getHotspots(params?: HotspotsParams): Promise<any> {
+    const { data } = await apiClient.get('/analytics/hotspots', { params });
+    const resData = (data as any)?.data ?? data;
+    if (Array.isArray(resData)) return resData;
+    return {
+      ml_dbscan_hotspots: resData.ml_dbscan_hotspots ?? [],
+      sql_grid_hotspots: resData.sql_grid_hotspots ?? [],
+      clusters: resData.clusters ?? resData.ml_dbscan_hotspots ?? [],
+    };
   },
 
   async getTrends(params?: TrendsParams): Promise<TrendsResponse> {
@@ -53,15 +58,27 @@ export const analyticsApi = {
   },
 
   async getRiskFlags(): Promise<RiskFlag[]> {
-    const { data } = await apiClient.get<RiskFlag[]>('/analytics/risk-flags');
-    return Array.isArray(data) ? data : (data as any).flags ?? [];
+    const { data } = await apiClient.get<any>('/analytics/risk-flags');
+    const resData = (data as any)?.data ?? data;
+    const rawList = Array.isArray(resData) 
+      ? resData 
+      : resData?.flagged?.flags ?? resData?.flagged ?? resData?.flags ?? [];
+    const list = Array.isArray(rawList) ? rawList : [];
+    return list.map((item: any) => ({
+      ...item,
+      reasons: item.reasons ?? item.top_factors?.map((f: any) => typeof f === 'string' ? f : f.factor) ?? []
+    }));
   },
 
   async reviewRiskFlag(
-    flagId: string,
-    decision: 'approved' | 'rejected',
-    notes?: string,
+    accusedName: string,
+    reviewer: string,
+    decision: 'approved' | 'dismissed',
   ): Promise<void> {
-    await apiClient.post('/analytics/risk-flags/review', { flagId, decision, notes });
+    await apiClient.post('/analytics/risk-flags/review', {
+      accused_name: accusedName,
+      reviewer,
+      decision,
+    });
   },
 };

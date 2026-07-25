@@ -28,13 +28,15 @@ export async function listCases(req: Request, res: Response): Promise<void> {
     where.crimeRegisteredDate = dateFilter;
   }
 
-  const skip = ((page as number) - 1) * (limit as number);
+  const pageNum = Math.max(1, Number(page) || 1);
+  const limitNum = Math.max(1, Number(limit) || 20);
+  const skip = (pageNum - 1) * limitNum;
 
   const [cases, total] = await Promise.all([
     prisma.caseMaster.findMany({
       where,
       skip,
-      take: limit as number,
+      take: limitNum,
       orderBy: { crimeRegisteredDate: "desc" },
       include: {
         caseCategory: true,
@@ -47,14 +49,27 @@ export async function listCases(req: Request, res: Response): Promise<void> {
     prisma.caseMaster.count({ where }),
   ]);
 
-  sendSuccess(res, cases, { page: page as number, total });
+  sendSuccess(res, cases, { page: pageNum, total });
 }
 
 export async function getCase(req: Request, res: Response): Promise<void> {
-  const caseId = Number(req.params.case_id);
+  const param = String(req.params.case_id || "").trim();
+  const numericId = Number(param);
 
-  const caseData = await prisma.caseMaster.findUnique({
-    where: { caseMasterId: caseId },
+  let whereClause: any = {};
+  if (!isNaN(numericId) && /^\d+$/.test(param) && param.length <= 9) {
+    whereClause = { caseMasterId: numericId };
+  } else {
+    whereClause = {
+      OR: [
+        { crimeNo: param },
+        { caseNo: param }
+      ]
+    };
+  }
+
+  const caseData = await prisma.caseMaster.findFirst({
+    where: whereClause,
     include: {
       victims: true,
       accused: true,

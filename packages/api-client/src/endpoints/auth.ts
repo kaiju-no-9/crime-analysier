@@ -12,12 +12,14 @@ export const authApi = {
    * With DEV_AUTH_BYPASS=true on the server, no real password check happens.
    * Stores the returned JWT automatically via tokenStore.
    */
-  async login(email: string, role: string): Promise<LoginResponse> {
-    const { data } = await apiClient.post<LoginResponse>('/auth/login', { email, role });
+  async login(email: string, password: string): Promise<LoginResponse> {
+    const { data } = await apiClient.post<LoginResponse>('/auth/login', { email, password });
     tokenStore.set(data.token, data.refreshToken, data.user);
     // Also persist role for legacy `useAuth` hook compatibility
-    localStorage.setItem('user_role', data.user.role);
-    localStorage.setItem('nd_user', JSON.stringify(data.user));
+    if (data.user) {
+      localStorage.setItem('user_role', data.user.role || 'admin');
+      localStorage.setItem('nd_user', JSON.stringify(data.user));
+    }
     return data;
   },
 

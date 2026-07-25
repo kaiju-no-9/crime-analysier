@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { prisma } from "db";
+import { prisma, Prisma } from "db";
 import { sendSuccess, sendError } from "../lib/response.js";
 import {
   sidecarHotspots,
@@ -85,11 +85,12 @@ export async function getTrends(req: Request, res: Response): Promise<void> {
   }
 
   // Time-series trend aggregation grouped by crime major head over time
-  const dateFormat =
-    granularity === "day" ? "YYYY-MM-DD" :
-    granularity === "week" ? "IYYY-IW" :
-    granularity === "year" ? "YYYY" :
-    "YYYY-MM";
+  const dateFormatStr =
+    granularity === "day" ? "'YYYY-MM-DD'" :
+    granularity === "week" ? "'IYYY-IW'" :
+    granularity === "year" ? "'YYYY'" :
+    "'YYYY-MM'";
+  const dateFormatRaw = prisma.$queryRaw`SELECT 1`.constructor ? (prisma as any).$queryRaw : null;
 
   const trends = await prisma.$queryRaw<
     Array<{
@@ -99,20 +100,23 @@ export async function getTrends(req: Request, res: Response): Promise<void> {
     }>
   >`
     SELECT
-      TO_CHAR("CrimeRegisteredDate", ${dateFormat}) AS period,
+      TO_CHAR(cm."CrimeRegisteredDate", 'YYYY-MM') AS period,
       ch."CrimeGroupName" AS crime_head,
       COUNT(*)::int AS count
     FROM "CaseMaster" cm
     JOIN "CrimeHead" ch ON cm."CrimeMajorHeadID" = ch."CrimeHeadID"
     WHERE 1=1
-      ${district_id ? prisma.$queryRaw`AND cm."PoliceStationID" IN (
+      ${district_id ? Prisma.sql`AND cm."PoliceStationID" IN (
         SELECT "UnitID" FROM "Unit" WHERE "DistrictID" = ${Number(district_id)}
-      )` : prisma.$queryRaw``}
-      ${from ? prisma.$queryRaw`AND cm."CrimeRegisteredDate" >= ${new Date(from as string)}` : prisma.$queryRaw``}
-      ${to ? prisma.$queryRaw`AND cm."CrimeRegisteredDate" <= ${new Date(to as string)}` : prisma.$queryRaw``}
+      )` : Prisma.empty}
+      ${from ? Prisma.sql`AND cm."CrimeRegisteredDate" >= ${new Date(from as string)}` : Prisma.empty}
+      ${to ? Prisma.sql`AND cm."CrimeRegisteredDate" <= ${new Date(to as string)}` : Prisma.empty}
     GROUP BY period, crime_head
     ORDER BY period ASC, count DESC
-  `.catch(() => []);
+  `.catch((err) => {
+    console.error("[getTrends Error]", err);
+    return [];
+  });
 
   // Also fetch anomaly flags from the Python ML sidecar (seasonal decomposition)
   const mlTrends = await sidecarTrends();

@@ -1,124 +1,65 @@
 # 🧪 Testing & Local Setup Guide
 
-This guide provides step-by-step instructions on setting up **Nithya Drishti (Crime Intelligence Platform)** locally, running manual feature tests, and utilizing **Admin / SuperAdmin privileges** for testing and development.
+This guide provides step-by-step instructions on setting up **CACIP / Nithya Drishti (Crime Intelligence Platform)** locally, populating test database records, running end-to-end service layers, and executing manual feature verification across all analytics, AI chat, and network graph modules.
 
 ---
 
 ## 📋 Prerequisites
 
 Ensure you have the following installed on your system:
-- **Node.js**: v18.0.0 or higher (`node -v`)
-- **npm**: v9.0.0 or higher (`npm -v`)
-- **Python**: v3.10 or higher (`python3 --version`)
-- **Docker & Docker Compose** *(optional for mock frontend mode, required for full DB stack)*
+- **Node.js**: v18.0.0+ (`node -v`) or **Bun**: v1.0+ (`bun -v`)
+- **Python**: v3.10+ (`python3 --version`)
+- **PostgreSQL Database**: Running on `localhost:5432` with database `crime_intel`
+- **Neo4j Database** *(Optional)*: Running on `bolt://localhost:7687`
 
 ---
 
-## 🚀 Local Setup Instructions
+## 🚀 Local Setup & Database Seeding
 
-### 1. Clone & Navigate to Repository
-```bash
-git clone <repository-url>
-cd crime-analysier
+### 1. Configure Environment Variables
+Ensure `.env` in the repository root contains:
+```env
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/crime_intel"
+CORS_ORIGIN="http://localhost:5173"
+OPENROUTER_API_KEY="your-openrouter-api-key"
+NEO4J_URI="bolt://localhost:7687"
+NEO4J_USER="neo4j"
+NEO4J_PASSWORD="password"
 ```
 
-### 2. Configure Environment Variables
-Copy `.env.example` to `.env`:
+### 2. Populate PostgreSQL Database (880+ Seed Records)
+To populate all PostgreSQL tables with 883 FIR records, Accused, Victims, Complainants, Arrest Records, Chargesheets, Audit Logs, and Chat Sessions:
 ```bash
-cp .env.example .env
-```
-Ensure `DEV_AUTH_BYPASS=true` is set in your `.env` file during local testing to enable instant persona role login without requiring external OAuth/Keycloak servers.
+# Generate Prisma Client
+cd packages/db
+npx prisma generate
 
-### 3. Install Workspace Dependencies
-
-#### A. Node.js Frontend Dependencies
-From the repository root:
-```bash
-npm install
-```
-
-#### B. Python API & ML Dependencies
-Set up Python virtual environment and install requirements:
-```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+# Seed Database
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/crime_intel" bun run prisma/seed.ts
 ```
 
 ---
 
-## 🏃 Running the Application
+## 🏃 Running Service Stack
 
-### Option A: Frontend Development Mode (Quick UI & Mock Testing)
-If you are testing UI components, layouts, or mock data flow:
+Launch the 3 core service layers in separate terminal tabs:
+
+### 1. Python FastAPI ML Sidecar & AI Engine (Port 8000)
 ```bash
-npm --prefix apps/web run dev
-```
-Open your browser at: **`http://localhost:5173`** (or port specified in terminal output).
-
-> [!TIP]
-> The frontend incorporates fallback mock data, so all pages, analytics, charts, graphs, and admin panels function fully even without active backend databases!
-
-### Option B: Full Stack (Frontend + Python API + Databases)
-1. **Start Docker Databases** (PostgreSQL + PostGIS, Neo4j, Redis):
-   ```bash
-   docker compose up -d
-   ```
-2. **Start FastAPI ML Engine**:
-   ```bash
-   source venv/bin/activate
-   PYTHONPATH=packages/ml-models/api uvicorn main:app --reload --port 8000
-   ```
-   *(Or navigate into the API directory first: `cd packages/ml-models/api && uvicorn main:app --reload --port 8000`)*
-
-3. **Start Node.js Express API** *(Optional)*:
-   ```bash
-   npm run dev --workspace=api
-   ```
-
-4. **Start Web Frontend**:
-   ```bash
-   npm --prefix apps/web run dev
-   ```
-
----
-
-## 🔑 How to Use Admin Access (Dev & Testing Mode)
-
-The application includes built-in **SuperAdmin** and **Admin** roles for development and QA testing.
-
-> [!IMPORTANT]
-> Admin access grants **unrestricted access** to all modules, analytics tools, user directories, audit logs, and supervisor approval overrides across the entire application.
-
-### 1-Click Quick Admin Login
-1. Navigate to the Login Page at `http://localhost:5173/login`.
-2. Look for the highlighted **"Dev & QA Admin Access"** banner at the top of the login choices.
-3. Click the **`Admin Login`** button (or select the **`SuperAdmin`** persona card).
-4. You will instantly be logged in with `SuperAdmin` privileges and redirected to the main workspace (`/chat`).
-
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ 🔑 Dev & QA Admin Access                   [FULL CONTROL]              │
-│ Unlock all modules, analytics & admin privileges for testing            │
-│                                                   [ 🛡️ Admin Login ]   │
-└─────────────────────────────────────────────────────────────────────────┘
+OPENROUTER_API_KEY="YOUR_OPENROUTER_API_KEY"
+ PYTHONPATH=packages/ml-models/api:packages/etl venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-### Role Hierarchy & Permissions
+### 2. Express API Gateway (Port 3000)
+```bash
+bun --cwd apps/api run dev
+```
 
-| Role | Access Level | Available Modules |
-| :--- | :--- | :--- |
-| 👑 **SuperAdmin** | **Full System Admin** | All routes, all analytics, admin user management, audit logs, full graph data, supervisor overrides. |
-| 🛡️ **Supervisor** | Management & Audit | AI Chat, Case Search, Hotspot Map, Trends, Network Graph, User Directory, Audit Log. |
-| 📊 **Policymaker** | Strategic & Policy | AI Chat, Case Search, Hotspot Map, Trends, Demographics, User Directory, Audit Log. |
-| 🔍 **Analyst** | Intelligence & Trends | AI Chat, Case Search, Hotspot Map, Trends, Network Graph. |
-| 👮 **Investigator** | Field & Case File | AI Chat, Case Search, Hotspot Map, Network Graph. |
-
-### Verifying Admin Privilege Activation
-When logged in as `SuperAdmin` or `Admin`:
-- A green **`SuperAdmin Mode`** pill with a live pulse indicator appears at the top of the left sidebar.
-- All sidebar navigation sections (**Workspace**, **Analytics**, **Intelligence**, **Administration**) are unlocked.
-- Supervisor-level action badges and SHAP explanation cards in Case Detail views are fully accessible.
+### 3. Vite React Web Frontend (Port 5173)
+```bash
+bun --cwd apps/frontend run dev
+```
+Open your browser at: **`http://localhost:5173`**
 
 ---
 
@@ -126,63 +67,100 @@ When logged in as `SuperAdmin` or `Admin`:
 
 Follow this step-by-step test plan to manually verify all platform modules:
 
-### 1. AI Chat & Query Assistant (`/chat`)
-- **Action**: Type natural language prompts in English or Kannada:
-  - *Example 1*: `"Summarize theft cases registered in Bengaluru South last week."`
-  - *Example 2*: `"Show associate network for Ramesh Gowda."`
-- **Verify**: Response generated with intent tag (`LOOKUP`, `GRAPH`, `ANALYTICS`), citation badges, and action chips.
-
-### 2. Case Search & Intelligence Lookup (`/case/search`)
-- **Action**: Search by FIR number (`FIR-2026-0892`), suspect name (`Ramesh Gowda`), or police station (`Koramangala`).
-- **Verify**: Case cards filter dynamically with risk scores, FIR statuses, and clickable links to detailed case views (`/case/:caseId`).
-
-### 3. Crime Hotspot Map (`/dashboard/hotspots`)
-- **Action**: Open spatial analytics page. Select police divisions or date range filters.
-- **Verify**: Interactive Leaflet map renders hotspot markers, intensity radiuses, and popup summary details.
-
-### 4. Crime Trends & Forecasting (`/dashboard/trends`)
-- **Action**: Inspect monthly crime distribution, time-of-day peak charts, and crime category comparisons.
-- **Verify**: Recharts interactive tooltips and category filter toggles update smoothly.
-
-### 5. Demographics Analysis (`/dashboard/demographics`)
-- **Action**: Navigate to demographics dashboard (unlocked for `Policymaker`, `Admin`, `SuperAdmin`).
-- **Verify**: Age distribution charts, socio-economic crime vulnerability correlations, and repeat offender metrics render cleanly.
-
-### 6. Criminal Network Graph (`/network`)
-- **Action**: Explore suspect-to-associate relationships, shared phone numbers, vehicle registrations, and co-accused links.
-- **Verify**: Graph visualization interactive nodes, node selection side-panels, and degree centrality filters function correctly.
-
-### 7. User Personnel Management (`/admin/users`)
-- **Action**: Open `/admin/users` directory.
-- **Verify**: System user list loads, displaying officer ranks, police stations, assigned roles, and the `O-5000: System Administrator (Dev Test)` account.
-
-### 8. System Audit Log (`/admin/audit`)
-- **Action**: Navigate to `/admin/audit`.
-- **Verify**: Immutable audit records are displayed showing timestamp, officer ID, action type, IP address, and query intent.
+### 1. Crime Hotspot Map (`http://localhost:5173/analytics/hotspots`)
+- **Backend Endpoint**: `GET /api/v1/analytics/hotspots`
+- **Actions**:
+  1. Change **District** selector (*Bengaluru City [district_id=1], Mysuru City [district_id=2]*).
+  2. Change **Category** (*All, Property Crimes, Person Crimes*) or **Time Window** (*Last 30 Days, 90 Days, 1 Year*).
+  3. Toggle model clustering engine between **DBSCAN ML** and **SQL Grid**.
+  4. Hover/click map pins or hotspot cards to center the Leaflet CartoDB map view (`flyTo`).
+- **Verify**:
+  - High-density hotspots (`>100 cases`) render glowing red SVG pulse pins.
+  - Floating map stats display active cluster count and total analyzed cases.
+  - Sidebar drawer displays linked FIR numbers with direct links to case search.
 
 ---
 
-## 🛠️ Build & Verification Commands
+### 2. Crime Trends & Anomaly Detection (`http://localhost:5173/analytics/trends`)
+- **Backend Endpoint**: `GET /api/v1/analytics/trends`
+- **Actions**:
+  1. Toggle time granularity (*Day, Week, Month, Year*).
+  2. Filter by District (*All Districts, Bengaluru City*).
+- **Verify**:
+  - Recharts Area Chart plots monthly case registrations grouped by crime major head (*Crimes Against Property, Crimes Against Person*).
+  - Python STL seasonal decomposition model renders detected anomaly spikes (*e.g. +455% deviation*).
+  - AI Temporal Summary card displays seasonal trend breakdown.
 
-To run production build validation locally:
+---
+
+### 3. Risk-Flagged Suspects (`http://localhost:5173/analytics/risk-flags`)
+- **Backend Endpoint**: `GET /api/v1/analytics/risk-flags`
+- **Actions**:
+  1. Inspect XGBoost repeat offender list.
+  2. Toggle **"Show only unreviewed"** checkbox.
+  3. Click **Approve Flag** or **Dismiss** buttons to log reviewer decision.
+- **Verify**:
+  - SHAP algorithmic attribute factors render human-readable explanations (*e.g., "involved in 3 distinct crime types", "5 prior cases on record"*).
+  - Status updates instantly to **Reviewed**.
+
+---
+
+### 4. Interactive Network Graph & Table (`http://localhost:5173/network`)
+- **Backend Endpoint**: `GET /api/v1/cases/:id/network`
+- **Actions**:
+  1. Switch between **Graph** and **Table** view modes using the top-right view switcher buttons.
+  2. Select target case FIR from the **Target Case** dropdown.
+  3. Filter nodes using the **"Filter entity node..."** search bar.
+  4. **Drag and move** any entity node (*Accused, Victim, Complainant, Case, Officer*) around the SVG canvas.
+  5. Use zoom controls (**`+`**, **`-`**, **`Reset`**, or mouse wheel) and pan the canvas background.
+- **Verify**:
+  - Shape and color-coded entity nodes (*Accused [Red], Victim [Teal], Complainant [Amber], Case [Blue], Officer [Purple]*).
+  - Animated glowing edge signals move along relationship lines.
+  - Selecting any node populates the right-hand **Entity Intelligence Details Panel**.
+
+---
+
+### 5. AI Chat & Citation Intelligence Drawer (`http://localhost:5173/chat`)
+- **Backend Endpoint**: `POST /api/v1/chat/query`
+- **Actions**:
+  1. Submit natural language questions in English or Kannada:
+     - *"Where are the primary crime hotspots in Bengaluru City"*
+     - *"Summarize recent vehicle thefts in East Zone"*
+  2. Hover cursor over citation chips (*e.g., FIR #1044300003202600874*).
+  3. Click citation chip or **"Open Incident Drawer"** button.
+- **Verify**:
+  - OpenRouter LLM returns full natural language answers with source FIR citations.
+  - Citation popovers asynchronously load live PostgreSQL `briefFacts` incident narratives.
+  - Clicking citations opens the **Slide-Over Incident Intelligence Drawer** with full case details and IPC sections.
+
+---
+
+### 6. Relational-to-Graph ETL Sync (`POST /api/v1/etl/run`)
+- **Endpoint**: `POST http://localhost:3000/api/v1/etl/run`
+- **Action**: Trigger full database re-indexing:
+  ```bash
+  curl -X POST http://localhost:3000/api/v1/etl/run
+  ```
+- **Verify**: Output returns `{ "status": "ok", "neo4j": { "status": "ok", "records_synced": 883 }, "embeddings": { "chunks_embedded": 883 } }`.
+
+---
+
+## 🛠️ Verification & Build Commands
+
+To validate full production compilation without errors:
 
 ```bash
-# Run TypeScript compilation check
-npm --prefix apps/web run typecheck
+# Verify Frontend Build
+bun --cwd apps/frontend run build
 
-# Run Vite production bundle build
-npm --prefix apps/web run build
+# Verify Express API Gateway Build
+bun --cwd apps/api run build
 ```
 
----
+method : 
+1. 
+bun run dev
+2.
+PYTHONPATH=packages/ml-models/api ./venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000
 
-## ❓ Frequently Asked Questions (FAQ)
 
-#### Q: How do I switch roles during testing?
-**A**: Click the profile / logout button in the bottom left of the sidebar to return to the login screen, then select another persona role or click **Admin Login**.
-
-#### Q: Can I run the web frontend without Docker or Python installed?
-**A**: Yes! Running `npm --prefix apps/web run dev` starts the web app with built-in mock data fallbacks, allowing full UI testing without external services.
-
-#### Q: How do I toggle between English and Kannada interface modes?
-**A**: Click the language switcher pill (`🇬🇧 English` / `🇮🇳 ಕನ್ನಡ`) in the top navigation header bar.

@@ -1,0 +1,25 @@
+{
+  "brandName": "CACIP",
+  "brandTagline": "Crime Intelligence Platform",
+  "searchPlaceholder": "Search cases, persons, FIRs...",
+  "language": "Language",
+  "english": "English",
+  "kannada": "ಕನ್ನಡ (Kannada)",
+  "theme": "Theme",
+  "light": "Light",
+  "dark": "Dark",
+  "system": "System",
+  "settings": "Settings",
+  "signOut": "Sign out",
+  "loading": "Loading...",
+  "refresh": "Refresh",
+  "actions": {
+    "open": "Open",
+    "view": "View Details",
+    "inspect": "Inspect",
+    "filter": "Filter",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete"
+  }
+}
