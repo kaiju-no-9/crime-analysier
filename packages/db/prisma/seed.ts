@@ -1,3 +1,8 @@
+import pg from 'pg';
+if (!(pg as any).Client && (pg as any).default?.Client) {
+  (pg as any).Client = (pg as any).default.Client;
+  (pg as any).Pool = (pg as any).default.Pool;
+}
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client.js';
 import fs from 'fs';
@@ -8,7 +13,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const connectionString = process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/crime_intel';
-const adapter = new PrismaPg({ connectionString });
+const PoolClass = (pg as any).default?.Pool || (pg as any).Pool;
+const ClientClass = (pg as any).default?.Client || (pg as any).Client;
+const pool = new PoolClass({ connectionString, Client: ClientClass });
+const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 async function main() {

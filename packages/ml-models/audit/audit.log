@@ -153,3 +153,20 @@
 {"timestamp": "2026-07-25T07:52:18.617042+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
 {"timestamp": "2026-07-25T07:52:38.547766+00:00", "event_type": "etl_run", "details": {"triggered_by_role": "admin"}}
 {"timestamp": "2026-07-25T08:20:00.140058+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-26T10:22:57.362795+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-26T10:23:38.793660+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-26T10:23:44.224517+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-26T10:23:56.638519+00:00", "event_type": "query", "details": {"endpoint": "/analytics/risk-flags", "role": "admin"}}
+{"timestamp": "2026-07-26T10:24:04.207076+00:00", "event_type": "risk_flag_review", "details": {"accused_name": "Ayushman Chander", "reviewer": "Analyst", "decision": "dismissed"}}
+{"timestamp": "2026-07-26T10:24:05.271336+00:00", "event_type": "risk_flag_review", "details": {"accused_name": "Daksh Karnik", "reviewer": "Analyst", "decision": "approved"}}
+{"timestamp": "2026-07-26T10:24:38.652395+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-26T10:28:06.455033+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-26T10:28:40.746140+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-26T10:29:50.830811+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "Tell me about 1044300002202600882"}}
+{"timestamp": "2026-07-26T10:35:09.146700+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-26T10:38:22.661439+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-26T10:42:40.307048+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-26T10:42:46.983297+00:00", "event_type": "query", "details": {"endpoint": "/analytics/trends"}}
+{"timestamp": "2026-07-26T10:42:49.569796+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-26T10:42:59.066984+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-07-26T11:11:28.974623+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}

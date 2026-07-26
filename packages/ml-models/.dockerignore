@@ -1,0 +1,55 @@
+# Git
+.git
+.gitignore
+
+# Python cache
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info
+dist
+build
+*.egg
+
+# Virtual envs
+.venv
+venv
+env
+
+# Local env files
+.env
+.env.*
+
+# Node / JS artifacts (not needed in ML image)
+node_modules
+apps/
+packages/db
+packages/api-client
+packages/ui
+packages/typescript-config
+packages/eslint-config
+bun.lock
+package.json
+turbo.json
+*.json
+!packages/ml-models/**/*.json
+!packages/etl/**/*.json
+
+# Test files
+*.test.py
+*_test.py
+tests/
+
+# OS files
+.DS_Store
+*.log
+
+# Jupyter
+*.ipynb
+.ipynb_checkpoints
+
+# Docker
+Dockerfile
+.dockerignore

@@ -1,6 +1,12 @@
 import { z } from "zod/v4";
 import "dotenv/config";
 
+// Zoho Catalyst AppSail injects X_ZOHO_CATALYST_LISTEN_PORT at runtime.
+// Bridge it into the PORT variable so Express listens on the correct port.
+if (process.env.X_ZOHO_CATALYST_LISTEN_PORT && !process.env.PORT) {
+  process.env.PORT = process.env.X_ZOHO_CATALYST_LISTEN_PORT;
+}
+
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "production", "test"])
@@ -24,8 +30,8 @@ const envSchema = z.object({
   KEYCLOAK_ADMIN_USER: z.string().default("admin"),
   KEYCLOAK_ADMIN_PASS: z.string().default("admin"),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
-  // Python ML sidecar (FastAPI, port 8000)
-  ML_SIDECAR_URL: z.string().default("http://127.0.0.1:8000"),
+  // Python ML sidecar (FastAPI)
+  ML_SIDECAR_URL: z.string().default("https://crime-analyser-ml-50044359812.development.catalystappsail.in"),
   // Set to "true" to skip Keycloak introspection in local dev (attaches synthetic admin user)
   DEV_AUTH_BYPASS: z.string().default("false"),
 });

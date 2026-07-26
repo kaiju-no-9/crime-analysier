@@ -13,12 +13,13 @@ export const authApi = {
    * Stores the returned JWT automatically via tokenStore.
    */
   async login(email: string, password: string): Promise<LoginResponse> {
-    const { data } = await apiClient.post<LoginResponse>('/auth/login', { email, password });
-    tokenStore.set(data.token, data.refreshToken, data.user);
-    // Also persist role for legacy `useAuth` hook compatibility
+    const { data } = await apiClient.post<any>('/auth/login', { email, password });
+    const refreshToken = data.refreshToken || data.refresh_token;
+    tokenStore.set(data.token, refreshToken, data.user);
     if (data.user) {
-      localStorage.setItem('user_role', data.user.role || 'admin');
+      localStorage.setItem('user_role', data.user.role || (data.user.roles && data.user.roles[0]) || 'admin');
       localStorage.setItem('nd_user', JSON.stringify(data.user));
+      localStorage.setItem('nd_dev_bypass', 'true');
     }
     return data;
   },

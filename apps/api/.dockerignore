@@ -1,0 +1,44 @@
+# Git
+.git
+.gitignore
+
+# Node / Bun local artifacts
+node_modules
+**/node_modules
+.turbo
+**/.turbo
+
+# Local env files (secrets must come from Catalyst env vars)
+.env
+.env.*
+!.env.example
+
+# Dev/test files
+*.test.ts
+*.spec.ts
+**/__tests__
+
+# Build output
+dist
+*.tsbuildinfo
+
+# Python virtualenvs (won't exist here but just in case)
+.venv
+venv
+
+# Docker meta
+Dockerfile
+.dockerignore
+
+# OS files
+.DS_Store
+*.log
+
+# Frontend (not needed in API image)
+apps/frontend
+
+# ML packages (not needed in API image)
+packages/ml-models
+packages/etl
+packages/ui
+packages/eslint-config

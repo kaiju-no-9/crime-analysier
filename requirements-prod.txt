@@ -1,0 +1,61 @@
+# Slim production requirements for Zoho Catalyst AppSail deployment.
+# Excludes heavy ML libraries (PyTorch, sentence-transformers, etc.) to reduce
+# image size from ~3GB to ~300MB and cut cold-start time.
+#
+# To deploy the FULL model suite, use requirements.txt instead:
+#   docker build --build-arg REQUIREMENTS=requirements.txt ...
+
+# ─── Core web framework ─────────────────────────────────────────────────────────
+fastapi==0.128.8
+uvicorn==0.39.0
+starlette==0.49.3
+pydantic==2.13.4
+pydantic_core==2.46.4
+
+# ─── HTTP & async utilities ─────────────────────────────────────────────────────
+httpx==0.28.1
+httpcore==1.0.9
+anyio==4.12.1
+h11==0.16.0
+sniffio==1.3.1
+
+# ─── LLM API clients ───────────────────────────────────────────────────────────
+openai==2.46.0
+google-generativeai==0.8.6
+google-ai-generativelanguage==0.6.15
+google-api-core==2.30.3
+google-api-python-client==2.198.0
+google-auth==2.50.0
+google-auth-httplib2==0.3.1
+
+# ─── Data processing ───────────────────────────────────────────────────────────
+numpy==2.0.2
+pandas==2.3.3
+scikit-learn==1.6.1
+scipy==1.13.1
+
+# ─── NLP (lighter alternative — comment out if full transformers needed) ────────
+# sentence-transformers==5.1.2  # Requires PyTorch ~2GB — use full image for this
+
+# ─── Utilities ─────────────────────────────────────────────────────────────────
+python-dateutil==2.9.0.post0
+pytz==2026.2
+requests==2.32.5
+PyYAML==6.0.3
+click==8.1.8
+tqdm==4.69.0
+six==1.17.0
+certifi==2026.6.17
+charset-normalizer==3.4.9
+idna==3.18
+urllib3==2.6.3
+typing_extensions==4.16.0
+packaging==26.2
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+
+# ─── Cryptography (for auth) ───────────────────────────────────────────────────
+cryptography==49.0.0
+
+# ─── Bhashini / translation integration ────────────────────────────────────────
+# (pure HTTP calls, no heavy deps needed)

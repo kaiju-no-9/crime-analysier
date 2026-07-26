@@ -10,6 +10,7 @@
   },
   "devDependencies": {
     "@types/uuid": "^11.0.0",
+    "enhanced-resolve": "^5.24.3",
     "prettier": "^3.7.4",
     "turbo": "^2.10.4",
     "typescript": "5.9.2"
@@ -21,5 +22,9 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "dependencies": {
+    "@types/pg": "^8.20.0",
+    "pg": "^8.22.0"
+  }
 }

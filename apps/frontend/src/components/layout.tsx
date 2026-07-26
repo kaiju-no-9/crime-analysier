@@ -55,7 +55,7 @@ export function Sidebar({ children }: { children: React.ReactNode }) {
 export default function Layout({ children }: { children: React.ReactNode }) {
   const [location, setLocation] = useLocation();
   const { i18n, t } = useTranslation(['common', 'nav']);
-  const isLogin = location === '/login';
+  const isLogin = location === '/login' || location === '/';
 
   const user = tokenStore.getUser<{ name?: string; email: string; role: string }>();
   const userName = user?.name || user?.email?.split('@')[0] || 'Malini K';

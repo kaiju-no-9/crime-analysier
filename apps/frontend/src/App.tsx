@@ -54,12 +54,14 @@ function Router() {
   );
 }
 
+import { useHashLocation } from 'wouter/use-hash-location';
+
 function App() {
   return (
     <HelmetProvider>
     <QueryClientProvider client={queryClient}>
       <ThemeProvider defaultTheme="system">
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+        <WouterRouter hook={useHashLocation}>
           <CommandPalette />
           <Router />
         </WouterRouter>
