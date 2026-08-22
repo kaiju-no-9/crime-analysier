@@ -1,5 +1,10 @@
+import path from "path";
+import dotenv from "dotenv";
 import { z } from "zod/v4";
-import "dotenv/config";
+
+// Load .env from current directory and monorepo root fallback
+dotenv.config();
+dotenv.config({ path: path.resolve(process.cwd(), "../../.env") });
 
 // Zoho Catalyst AppSail injects X_ZOHO_CATALYST_LISTEN_PORT at runtime.
 // Bridge it into the PORT variable so Express listens on the correct port.
@@ -12,7 +17,7 @@ const envSchema = z.object({
     .enum(["development", "production", "test"])
     .default("development"),
   PORT: z.coerce.number().default(3000),
-  DATABASE_URL: z.url(),
+  DATABASE_URL: z.string().default("postgresql://postgres:postgres@localhost:5432/crime_intel"),
   NEO4J_URI: z.string().default("bolt://localhost:7687"),
   NEO4J_USER: z.string().default("neo4j"),
   NEO4J_PASSWORD: z.string().default("password"),
@@ -29,11 +34,11 @@ const envSchema = z.object({
   KEYCLOAK_CLIENT_SECRET: z.string().default(""),
   KEYCLOAK_ADMIN_USER: z.string().default("admin"),
   KEYCLOAK_ADMIN_PASS: z.string().default("admin"),
-  CORS_ORIGIN: z.string().default("http://localhost:3000"),
-  // Python ML sidecar (FastAPI)
-  ML_SIDECAR_URL: z.string().default("https://crime-analyser-ml-50044359812.development.catalystappsail.in"),
+  CORS_ORIGIN: z.string().default("http://localhost:5173"),
+  // Python ML sidecar (FastAPI, default local port 8000)
+  ML_SIDECAR_URL: z.string().default("http://127.0.0.1:8000"),
   // Set to "true" to skip Keycloak introspection in local dev (attaches synthetic admin user)
-  DEV_AUTH_BYPASS: z.string().default("false"),
+  DEV_AUTH_BYPASS: z.string().default("true"),
 });
 
 const parsed = envSchema.safeParse(process.env);

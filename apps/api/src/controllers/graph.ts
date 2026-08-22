@@ -5,59 +5,108 @@ import { sendSuccess } from "../lib/response.js";
 export async function graphQuery(req: Request, res: Response): Promise<void> {
   const { query: cypherQuery, parameters } = req.body;
 
-  // Build graph data from PostgreSQL relationships as a Neo4j substitute
-  // When Neo4j is connected, forward the Cypher query to the Neo4j driver
+  const nodeMap = new Map<string, { id: string; label: string; type: string; properties: Record<string, unknown> }>();
+  const edges: Array<{ from: string; to: string; relationship: string; properties?: Record<string, unknown> }> = [];
 
-  // Parse the query intent — support basic relationship traversal
-  const nodes: Array<{ id: string; label: string; type: string; properties: Record<string, unknown> }> = [];
-  const edges: Array<{ from: string; to: string; relationship: string; properties: Record<string, unknown> }> = [];
+  // 1. Fetch repeat offenders (accused names appearing in 2+ cases)
+  const repeatAccused = await prisma.$queryRaw<
+    Array<{ accused_name: string; case_count: number }>
+  >`
+    SELECT "AccusedName" AS accused_name, COUNT(DISTINCT "CaseMasterID")::int AS case_count
+    FROM "Accused"
+    GROUP BY "AccusedName"
+    HAVING COUNT(DISTINCT "CaseMasterID") >= 2
+    ORDER BY case_count DESC
+    LIMIT 15
+  `;
 
-  // Default: return the full relationship graph for all entities
-  const accused = await prisma.accused.findMany({
+  const repeatNames = repeatAccused.map((r) => r.accused_name);
+
+  // Fetch all cases for these repeat offenders
+  const casesWithRepeatOffenders = await prisma.accused.findMany({
+    where: { accusedName: { in: repeatNames } },
+    include: {
+      case: {
+        include: {
+          registeredAtUnit: true,
+          registeredByOfficer: true,
+        },
+      },
+    },
     take: 100,
-    include: { case: true },
   });
 
-  const victims = await prisma.victim.findMany({
-    take: 100,
-    include: { case: true },
-  });
+  for (const item of casesWithRepeatOffenders) {
+    const accusedId = `accused_${item.accusedName.replace(/\s+/g, "_")}`;
+    const caseId = `case_${item.caseMasterId}`;
 
-  for (const a of accused) {
-    nodes.push({
-      id: `accused_${a.accusedMasterId}`,
-      label: a.accusedName,
-      type: "Accused",
-      properties: { age: a.ageYear, gender: a.genderId },
-    });
+    if (!nodeMap.has(accusedId)) {
+      nodeMap.set(accusedId, {
+        id: accusedId,
+        label: item.accusedName,
+        type: "Accused",
+        properties: { age: item.ageYear, repeatOffender: true },
+      });
+    }
+
+    if (!nodeMap.has(caseId)) {
+      nodeMap.set(caseId, {
+        id: caseId,
+        label: `FIR #${item.case.caseNo || item.case.crimeNo}`,
+        type: "Case",
+        properties: {
+          crimeNo: item.case.crimeNo,
+          date: item.case.crimeRegisteredDate,
+          station: item.case.registeredAtUnit?.unitName,
+        },
+      });
+    }
+
     edges.push({
-      from: `accused_${a.accusedMasterId}`,
-      to: `case_${a.caseMasterId}`,
+      from: accusedId,
+      to: caseId,
       relationship: "ACCUSED_IN",
-      properties: { personId: a.personId },
+      properties: { personId: item.personId },
     });
   }
 
-  for (const v of victims) {
-    nodes.push({
-      id: `victim_${v.victimMasterId}`,
-      label: v.victimName,
-      type: "Victim",
-      properties: { age: v.ageYear },
-    });
-    edges.push({
-      from: `victim_${v.victimMasterId}`,
-      to: `case_${v.caseMasterId}`,
-      relationship: "VICTIM_IN",
-      properties: {},
-    });
+  // 2. Fetch co-accused relationships (accused persons who share the same case)
+  const coAccusedPairs = await prisma.$queryRaw<
+    Array<{
+      accused_1_name: string;
+      accused_2_name: string;
+      case_master_id: number;
+    }>
+  >`
+    SELECT DISTINCT
+      a1."AccusedName" AS accused_1_name,
+      a2."AccusedName" AS accused_2_name,
+      a1."CaseMasterID" AS case_master_id
+    FROM "Accused" a1
+    JOIN "Accused" a2 ON a1."CaseMasterID" = a2."CaseMasterID" AND a1."AccusedName" < a2."AccusedName"
+    LIMIT 30
+  `;
+
+  for (const pair of coAccusedPairs) {
+    const id1 = `accused_${pair.accused_1_name.replace(/\s+/g, "_")}`;
+    const id2 = `accused_${pair.accused_2_name.replace(/\s+/g, "_")}`;
+
+    if (nodeMap.has(id1) && nodeMap.has(id2)) {
+      edges.push({
+        from: id1,
+        to: id2,
+        relationship: "CO_ACCUSED",
+      });
+    }
   }
+
+  const nodes = Array.from(nodeMap.values());
 
   sendSuccess(res, {
     query: cypherQuery,
     parameters,
     results: { nodes, edges },
-    note: "Graph built from PostgreSQL relationships. Connect Neo4j for native Cypher execution.",
+    note: "Cross-case criminal network built from repeat offenders and co-accused associations.",
   });
 }
 

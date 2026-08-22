@@ -11,7 +11,7 @@ import {
   PiHandGrabbing,
   PiArrowSquareOut
 } from 'react-icons/pi';
-import { casesApi } from '@/lib/api';
+import { casesApi, graphApi } from '@/lib/api';
 import { useLocation } from 'wouter';
 
 interface NodeItem {
@@ -35,8 +35,10 @@ export default function NetworkGraph() {
 
   const [viewMode, setViewMode] = React.useState<'graph' | 'table'>('graph');
   const [searchTerm, setSearchTerm] = React.useState('');
-  const [selectedCaseId, setSelectedCaseId] = React.useState<string>('1');
-  const [caseOptions, setCaseOptions] = React.useState<Array<{ id: number; crimeNo: string; caseNo: string }>>([]);
+  const [selectedCaseId, setSelectedCaseId] = React.useState<string>('all');
+  const [caseOptions, setCaseOptions] = React.useState<Array<{ id: string | number; crimeNo: string; caseNo: string }>>([
+    { id: 'all', crimeNo: 'Global Network Graph', caseNo: 'ALL' }
+  ]);
 
   const [loading, setLoading] = React.useState(true);
   const [nodes, setNodes] = React.useState<NodeItem[]>([]);
@@ -59,17 +61,17 @@ export default function NetworkGraph() {
   React.useEffect(() => {
     const fetchCasesList = async () => {
       try {
-        const res = await casesApi.list({ limit: 15 });
+        const res = await casesApi.list({ limit: 30 });
         const list = res.data || [];
-        const options = list.map((c: any) => ({
-          id: c.caseMasterId,
-          crimeNo: c.crimeNo,
-          caseNo: c.caseNo
-        }));
+        const options = [
+          { id: 'all', crimeNo: 'All Entities Graph (Full Network)', caseNo: 'ALL' },
+          ...list.map((c: any) => ({
+            id: String(c.caseMasterId),
+            crimeNo: c.crimeNo,
+            caseNo: c.caseNo
+          }))
+        ];
         setCaseOptions(options);
-        if (options.length > 0) {
-          setSelectedCaseId(String(options[0].id));
-        }
       } catch (err) {
         console.error('[Network] Failed to load cases list:', err);
       }
@@ -77,46 +79,61 @@ export default function NetworkGraph() {
     fetchCasesList();
   }, []);
 
-  // 2. Fetch network graph for selected case
+  // 2. Fetch network graph for selected case or global graph
   const fetchNetwork = React.useCallback(async () => {
     if (!selectedCaseId) return;
     setLoading(true);
     try {
-      const data = await casesApi.getNetwork(selectedCaseId);
-      const rawNodes: any[] = data.nodes || [];
-      const rawEdges: EdgeItem[] = data.edges || [];
+      let rawNodes: any[] = [];
+      let rawEdges: EdgeItem[] = [];
+
+      if (selectedCaseId === 'all') {
+        const res = await graphApi.query({ query: 'MATCH (n) RETURN n' });
+        const resData = (res as any)?.results ?? res;
+        rawNodes = resData.nodes || [];
+        rawEdges = resData.edges || [];
+      } else {
+        const data = await casesApi.getNetwork(selectedCaseId);
+        rawNodes = data.nodes || [];
+        rawEdges = data.edges || [];
+      }
 
       // Calculate initial radial layout positions
       const width = 800;
       const height = 500;
       const centerX = width / 2;
       const centerY = height / 2;
-      const radius = 180;
 
+      const caseNodes = rawNodes.filter(n => n.type === 'Case');
       const nonCaseNodes = rawNodes.filter(n => n.type !== 'Case');
-      const caseNode = rawNodes.find(n => n.type === 'Case');
 
-      const positionedNodes: NodeItem[] = rawNodes.map((n) => {
-        if (n.type === 'Case') {
+      const positionedNodes: NodeItem[] = rawNodes.map((n, idx) => {
+        if (selectedCaseId !== 'all' && n.type === 'Case') {
           return { ...n, x: centerX, y: centerY };
         }
-        const index = nonCaseNodes.findIndex(item => item.id === n.id);
-        const total = Math.max(nonCaseNodes.length, 1);
-        const angle = (index / total) * 2 * Math.PI - Math.PI / 2;
+        
+        // Multi-ring distribution for global or multi-node view
+        const isCase = n.type === 'Case';
+        const ringRadius = isCase ? 120 : 220;
+        const groupList = isCase ? caseNodes : nonCaseNodes;
+        const indexInGroup = groupList.findIndex(item => item.id === n.id);
+        const totalInGroup = Math.max(groupList.length, 1);
+        const angle = (indexInGroup / totalInGroup) * 2 * Math.PI - Math.PI / 2;
+
         return {
           ...n,
-          x: Math.round(centerX + radius * Math.cos(angle)),
-          y: Math.round(centerY + radius * Math.sin(angle)),
+          x: Math.round(centerX + ringRadius * Math.cos(angle)),
+          y: Math.round(centerY + ringRadius * Math.sin(angle)),
         };
       });
 
       setNodes(positionedNodes);
       setEdges(rawEdges);
-      setZoomLevel(1.0);
+      setZoomLevel(0.85);
       setPanOffset({ x: 0, y: 0 });
 
       if (positionedNodes.length > 0) {
-        setSelectedNode(caseNode || positionedNodes[0]);
+        setSelectedNode(positionedNodes[0]);
       }
     } catch (err) {
       console.error('[Network] Failed to fetch network graph:', err);
