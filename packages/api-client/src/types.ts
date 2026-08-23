@@ -244,6 +244,8 @@ export interface NetworkEdge {
 
 export interface GraphQueryRequest {
   cypher?: string;
+  query?: string;
+  limit?: number;
   naturalQuery?: string;
 }
 

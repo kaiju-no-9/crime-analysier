@@ -170,3 +170,8 @@
 {"timestamp": "2026-07-26T10:42:49.569796+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
 {"timestamp": "2026-07-26T10:42:59.066984+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
 {"timestamp": "2026-07-26T11:11:28.974623+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}
+{"timestamp": "2026-08-23T03:42:32.022728+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "tell criminal names ??"}}
+{"timestamp": "2026-08-23T03:48:31.262101+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "tell criminal names ??"}}
+{"timestamp": "2026-08-23T03:51:15.081302+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "tell criminal names ??"}}
+{"timestamp": "2026-08-23T03:55:21.625099+00:00", "event_type": "query", "details": {"endpoint": "/chat/query", "query": "tell criminal names ??"}}
+{"timestamp": "2026-08-23T04:28:49.211688+00:00", "event_type": "query", "details": {"endpoint": "/analytics/hotspots"}}

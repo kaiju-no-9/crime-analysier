@@ -2,13 +2,36 @@ import type { Request, Response } from "express";
 import { prisma } from "db";
 import { sendSuccess } from "../lib/response.js";
 
+/**
+ * Global Intelligence Network Graph
+ * Returns a focused cross-case subgraph:
+ *   - Top 15 repeat offenders (accused in 2+ cases)
+ *   - Their associated cases (Case nodes)
+ *   - Victims of those cases (Victim nodes)
+ *   - Registering officer for each case (Employee node)
+ *   - CO_ACCUSED relationships between accused sharing a case
+ *
+ * Max nodes: ~15 accused + ~30 cases + ~30 victims + ~15 officers = ~90 nodes max.
+ * This replaces the broken "MATCH (n) RETURN n" approach that returned 883 nodes.
+ */
 export async function graphQuery(req: Request, res: Response): Promise<void> {
-  const { query: cypherQuery, parameters } = req.body;
+  const { query: cypherQuery, cypher, limit: rawLimit, parameters } = req.body;
+  const resolvedQuery = cypherQuery ?? cypher ?? "MATCH (n) RETURN n";
+  const limit = Math.max(1, Math.min(Number(rawLimit) || 5, 30));
 
   const nodeMap = new Map<string, { id: string; label: string; type: string; properties: Record<string, unknown> }>();
+  const edgeSet = new Set<string>();
   const edges: Array<{ from: string; to: string; relationship: string; properties?: Record<string, unknown> }> = [];
 
-  // 1. Fetch repeat offenders (accused names appearing in 2+ cases)
+  const addEdge = (from: string, to: string, relationship: string, properties?: Record<string, unknown>) => {
+    const key = `${from}→${to}→${relationship}`;
+    if (!edgeSet.has(key)) {
+      edgeSet.add(key);
+      edges.push({ from, to, relationship, properties });
+    }
+  };
+
+  // ── Step 1: Top N repeat offenders ──────────────────────────────────────
   const repeatAccused = await prisma.$queryRaw<
     Array<{ accused_name: string; case_count: number }>
   >`
@@ -17,38 +40,240 @@ export async function graphQuery(req: Request, res: Response): Promise<void> {
     GROUP BY "AccusedName"
     HAVING COUNT(DISTINCT "CaseMasterID") >= 2
     ORDER BY case_count DESC
-    LIMIT 15
+    LIMIT ${limit}
   `;
 
   const repeatNames = repeatAccused.map((r) => r.accused_name);
+  if (repeatNames.length === 0) {
+    sendSuccess(res, {
+      query: resolvedQuery,
+      parameters,
+      results: { nodes: [], edges: [] },
+      note: "No repeat offenders found in the database.",
+    });
+    return;
+  }
 
-  // Fetch all cases for these repeat offenders
-  const casesWithRepeatOffenders = await prisma.accused.findMany({
+  // ── Step 2: All accused rows for those names (with case + officer + unit) ─
+  const accusedRows = await prisma.accused.findMany({
     where: { accusedName: { in: repeatNames } },
     include: {
       case: {
         include: {
-          registeredAtUnit: true,
-          registeredByOfficer: true,
+          registeredByOfficer: { include: { rank: true } },
+          registeredAtUnit: { include: { district: true } },
+          victims: true,
         },
       },
     },
-    take: 100,
+    take: 150, // guard
   });
 
-  for (const item of casesWithRepeatOffenders) {
+  // Track which case IDs we've processed (to avoid duplicate nodes)
+  const processedCaseIds = new Set<number>();
+
+  for (const item of accusedRows) {
     const accusedId = `accused_${item.accusedName.replace(/\s+/g, "_")}`;
     const caseId = `case_${item.caseMasterId}`;
 
+    // Accused node
     if (!nodeMap.has(accusedId)) {
       nodeMap.set(accusedId, {
         id: accusedId,
         label: item.accusedName,
         type: "Accused",
-        properties: { age: item.ageYear, repeatOffender: true },
+        properties: {
+          age: item.ageYear,
+          gender: item.genderId,
+          repeatOffender: true,
+          personId: item.personId,
+          caseCount: repeatAccused.find((r) => r.accused_name === item.accusedName)?.case_count ?? 1,
+        },
       });
     }
 
+    // Case node
+    if (!nodeMap.has(caseId)) {
+      nodeMap.set(caseId, {
+        id: caseId,
+        label: `FIR #${item.case.caseNo || item.case.crimeNo}`,
+        type: "Case",
+        properties: {
+          crimeNo: item.case.crimeNo,
+          caseNo: item.case.caseNo,
+          date: item.case.crimeRegisteredDate,
+          station: item.case.registeredAtUnit?.unitName ?? null,
+          district: item.case.registeredAtUnit?.district?.districtName ?? null,
+        },
+      });
+    }
+
+    // ACCUSED_IN edge
+    addEdge(accusedId, caseId, "ACCUSED_IN", { personId: item.personId });
+
+    // ── Per-case: victims + officer (only once per case) ──────────────────
+    if (!processedCaseIds.has(item.caseMasterId)) {
+      processedCaseIds.add(item.caseMasterId);
+
+      // Officer node
+      const officer = item.case.registeredByOfficer;
+      const officerNodeId = `officer_${officer.employeeId}`;
+      if (!nodeMap.has(officerNodeId)) {
+        nodeMap.set(officerNodeId, {
+          id: officerNodeId,
+          label: officer.firstName,
+          type: "Employee",
+          properties: {
+            employeeId: officer.employeeId,
+            rank: officer.rank?.rankName ?? null,
+          },
+        });
+      }
+      addEdge(caseId, officerNodeId, "REGISTERED_BY");
+
+      // Unit node
+      const unit = item.case.registeredAtUnit;
+      if (unit) {
+        const unitNodeId = `unit_${unit.unitId}`;
+        if (!nodeMap.has(unitNodeId)) {
+          nodeMap.set(unitNodeId, {
+            id: unitNodeId,
+            label: unit.unitName,
+            type: "Unit",
+            properties: {
+              unitId: unit.unitId,
+              district: unit.district?.districtName ?? null,
+            },
+          });
+        }
+        addEdge(caseId, unitNodeId, "REGISTERED_AT");
+      }
+
+      // Victim nodes (max 3 per case to avoid explosion)
+      const victimsToShow = item.case.victims.slice(0, 3);
+      for (const v of victimsToShow) {
+        const victimNodeId = `victim_${v.victimMasterId}`;
+        if (!nodeMap.has(victimNodeId)) {
+          nodeMap.set(victimNodeId, {
+            id: victimNodeId,
+            label: v.victimName,
+            type: "Victim",
+            properties: { age: v.ageYear, gender: v.genderId },
+          });
+        }
+        addEdge(victimNodeId, caseId, "VICTIM_IN");
+      }
+    }
+  }
+
+  // ── Step 3: CO_ACCUSED edges (accused sharing a case) ────────────────────
+  const coAccusedPairs = await prisma.$queryRaw<
+    Array<{ accused_1_name: string; accused_2_name: string; case_master_id: number }>
+  >`
+    SELECT DISTINCT
+      a1."AccusedName" AS accused_1_name,
+      a2."AccusedName" AS accused_2_name,
+      a1."CaseMasterID" AS case_master_id
+    FROM "Accused" a1
+    JOIN "Accused" a2
+      ON a1."CaseMasterID" = a2."CaseMasterID"
+      AND a1."AccusedName" < a2."AccusedName"
+    WHERE a1."AccusedName" = ANY(${repeatNames})
+      AND a2."AccusedName" = ANY(${repeatNames})
+    LIMIT 60
+  `;
+
+  for (const pair of coAccusedPairs) {
+    const id1 = `accused_${pair.accused_1_name.replace(/\s+/g, "_")}`;
+    const id2 = `accused_${pair.accused_2_name.replace(/\s+/g, "_")}`;
+    if (nodeMap.has(id1) && nodeMap.has(id2)) {
+      addEdge(id1, id2, "CO_ACCUSED");
+    }
+  }
+
+  const nodes = Array.from(nodeMap.values());
+
+  sendSuccess(res, {
+    query: resolvedQuery,
+    parameters,
+    results: { nodes, edges },
+    note: "Cross-case knowledge graph: repeat offenders, their cases, victims, and registering officers.",
+    stats: {
+      totalNodes: nodes.length,
+      accused: nodes.filter((n) => n.type === "Accused").length,
+      cases: nodes.filter((n) => n.type === "Case").length,
+      victims: nodes.filter((n) => n.type === "Victim").length,
+      officers: nodes.filter((n) => n.type === "Employee").length,
+      units: nodes.filter((n) => n.type === "Unit").length,
+      edges: edges.length,
+    },
+  });
+}
+
+/**
+ * Accused-Centric Network Graph
+ * Given an accused name query, returns:
+ *  - The accused + all their cases
+ *  - Victims of those cases
+ *  - Registering officer for each case
+ *  - Co-accused who share any of those cases
+ */
+export async function getAccusedNetwork(req: Request, res: Response): Promise<void> {
+  const name = String(req.query.name || "").trim();
+  if (!name) {
+    sendSuccess(res, { nodes: [], edges: [], note: "Provide ?name= query parameter" });
+    return;
+  }
+
+  const nodeMap = new Map<string, { id: string; label: string; type: string; properties: Record<string, unknown> }>();
+  const edgeSet = new Set<string>();
+  const edges: Array<{ from: string; to: string; relationship: string; properties?: Record<string, unknown> }> = [];
+
+  const addEdge = (from: string, to: string, relationship: string, props?: Record<string, unknown>) => {
+    const key = `${from}→${to}→${relationship}`;
+    if (!edgeSet.has(key)) {
+      edgeSet.add(key);
+      edges.push({ from, to, relationship, properties: props });
+    }
+  };
+
+  // Find matching accused records (fuzzy name match, limit 5 persons)
+  const matchingAccused = await prisma.accused.findMany({
+    where: { accusedName: { contains: name, mode: "insensitive" } },
+    include: {
+      case: {
+        include: {
+          registeredByOfficer: { include: { rank: true } },
+          registeredAtUnit: { include: { district: true } },
+          victims: true,
+          accused: true,
+          complainants: true,
+        },
+      },
+    },
+    take: 50,
+  });
+
+  if (matchingAccused.length === 0) {
+    sendSuccess(res, { nodes: [], edges: [], note: `No accused found matching "${name}"` });
+    return;
+  }
+
+  for (const item of matchingAccused) {
+    const accusedId = `accused_${item.accusedMasterId}`;
+    const caseId = `case_${item.caseMasterId}`;
+
+    // Primary accused node
+    if (!nodeMap.has(accusedId)) {
+      nodeMap.set(accusedId, {
+        id: accusedId,
+        label: item.accusedName,
+        type: "Accused",
+        properties: { age: item.ageYear, personId: item.personId, primary: true },
+      });
+    }
+
+    // Case node
     if (!nodeMap.has(caseId)) {
       nodeMap.set(caseId, {
         id: caseId,
@@ -57,61 +282,87 @@ export async function graphQuery(req: Request, res: Response): Promise<void> {
         properties: {
           crimeNo: item.case.crimeNo,
           date: item.case.crimeRegisteredDate,
-          station: item.case.registeredAtUnit?.unitName,
+          station: item.case.registeredAtUnit?.unitName ?? null,
         },
       });
     }
+    addEdge(accusedId, caseId, "ACCUSED_IN", { personId: item.personId });
 
-    edges.push({
-      from: accusedId,
-      to: caseId,
-      relationship: "ACCUSED_IN",
-      properties: { personId: item.personId },
-    });
-  }
-
-  // 2. Fetch co-accused relationships (accused persons who share the same case)
-  const coAccusedPairs = await prisma.$queryRaw<
-    Array<{
-      accused_1_name: string;
-      accused_2_name: string;
-      case_master_id: number;
-    }>
-  >`
-    SELECT DISTINCT
-      a1."AccusedName" AS accused_1_name,
-      a2."AccusedName" AS accused_2_name,
-      a1."CaseMasterID" AS case_master_id
-    FROM "Accused" a1
-    JOIN "Accused" a2 ON a1."CaseMasterID" = a2."CaseMasterID" AND a1."AccusedName" < a2."AccusedName"
-    LIMIT 30
-  `;
-
-  for (const pair of coAccusedPairs) {
-    const id1 = `accused_${pair.accused_1_name.replace(/\s+/g, "_")}`;
-    const id2 = `accused_${pair.accused_2_name.replace(/\s+/g, "_")}`;
-
-    if (nodeMap.has(id1) && nodeMap.has(id2)) {
-      edges.push({
-        from: id1,
-        to: id2,
-        relationship: "CO_ACCUSED",
+    // Officer
+    const officer = item.case.registeredByOfficer;
+    const officerNodeId = `officer_${officer.employeeId}`;
+    if (!nodeMap.has(officerNodeId)) {
+      nodeMap.set(officerNodeId, {
+        id: officerNodeId,
+        label: officer.firstName,
+        type: "Employee",
+        properties: { rank: officer.rank?.rankName ?? null },
       });
+    }
+    addEdge(caseId, officerNodeId, "REGISTERED_BY");
+
+    // Victims (max 3 per case)
+    for (const v of item.case.victims.slice(0, 3)) {
+      const victimNodeId = `victim_${v.victimMasterId}`;
+      if (!nodeMap.has(victimNodeId)) {
+        nodeMap.set(victimNodeId, {
+          id: victimNodeId,
+          label: v.victimName,
+          type: "Victim",
+          properties: { age: v.ageYear },
+        });
+      }
+      addEdge(victimNodeId, caseId, "VICTIM_IN");
+    }
+
+    // Complainants (max 2 per case)
+    for (const c of item.case.complainants.slice(0, 2)) {
+      const complainantNodeId = `complainant_${c.complainantId}`;
+      if (!nodeMap.has(complainantNodeId)) {
+        nodeMap.set(complainantNodeId, {
+          id: complainantNodeId,
+          label: c.complainantName,
+          type: "Complainant",
+          properties: { age: c.ageYear },
+        });
+      }
+      addEdge(complainantNodeId, caseId, "COMPLAINED_IN");
+    }
+
+    // Co-accused in same case
+    for (const coAcc of item.case.accused) {
+      if (coAcc.accusedMasterId === item.accusedMasterId) continue;
+      const coAccNodeId = `accused_${coAcc.accusedMasterId}`;
+      if (!nodeMap.has(coAccNodeId)) {
+        nodeMap.set(coAccNodeId, {
+          id: coAccNodeId,
+          label: coAcc.accusedName,
+          type: "Accused",
+          properties: { age: coAcc.ageYear, personId: coAcc.personId, primary: false },
+        });
+      }
+      addEdge(coAccNodeId, caseId, "ACCUSED_IN", { personId: coAcc.personId });
+      addEdge(accusedId, coAccNodeId, "CO_ACCUSED");
     }
   }
 
   const nodes = Array.from(nodeMap.values());
-
   sendSuccess(res, {
-    query: cypherQuery,
-    parameters,
-    results: { nodes, edges },
-    note: "Cross-case criminal network built from repeat offenders and co-accused associations.",
+    nodes,
+    edges,
+    stats: {
+      totalNodes: nodes.length,
+      accused: nodes.filter((n) => n.type === "Accused").length,
+      cases: nodes.filter((n) => n.type === "Case").length,
+      victims: nodes.filter((n) => n.type === "Victim").length,
+      officers: nodes.filter((n) => n.type === "Employee").length,
+      complainants: nodes.filter((n) => n.type === "Complainant").length,
+      edges: edges.length,
+    },
   });
 }
 
 export async function getCommunities(_req: Request, res: Response): Promise<void> {
-  // Community detection: find clusters of accused who appear together across multiple cases
   const coAccusedPairs = await prisma.$queryRaw<
     Array<{
       accused_1: number;
@@ -136,7 +387,6 @@ export async function getCommunities(_req: Request, res: Response): Promise<void
     ORDER BY shared_cases DESC
   `;
 
-  // Build simple communities via union-find on shared cases
   const communityMap = new Map<number, Set<number>>();
   const nodeNames = new Map<number, string>();
 
@@ -187,7 +437,6 @@ export async function getCentrality(req: Request, res: Response): Promise<void> 
   const limit = Number(req.query.limit) || 20;
 
   if (type === "degree") {
-    // Degree centrality: count how many cases each accused appears in
     const results = await prisma.accused.groupBy({
       by: ["accusedMasterId"],
       _count: { caseMasterId: true },
@@ -212,7 +461,6 @@ export async function getCentrality(req: Request, res: Response): Promise<void> 
 
     sendSuccess(res, { nodes: enriched, centrality_type: "degree" });
   } else {
-    // Betweenness: approximated by case count for nodes that bridge different crime types
     const results = await prisma.$queryRaw<
       Array<{
         employee_id: number;
@@ -246,7 +494,6 @@ export async function getShortestPath(req: Request, res: Response): Promise<void
   const fromId = Number(req.query.from);
   const toId = Number(req.query.to);
 
-  // BFS-style shortest path through shared cases
   const fromAccused = await prisma.accused.findUnique({
     where: { accusedMasterId: fromId },
     select: { accusedName: true },
@@ -261,7 +508,6 @@ export async function getShortestPath(req: Request, res: Response): Promise<void
     return;
   }
 
-  // Find shared cases (direct connection)
   const sharedCases = await prisma.$queryRaw<
     Array<{ case_id: number; crime_no: string }>
   >`
@@ -286,7 +532,6 @@ export async function getShortestPath(req: Request, res: Response): Promise<void
     return;
   }
 
-  // 2-hop: through an intermediate accused
   const intermediateCases = await prisma.$queryRaw<
     Array<{ accused_id: number; accused_name: string; case_id: number; crime_no: string }>
   >`

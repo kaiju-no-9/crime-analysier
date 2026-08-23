@@ -2,7 +2,9 @@ import { z } from "zod/v4";
 
 export const graphQuerySchema = {
   body: z.object({
-    query: z.string().min(1),
+    query: z.string().optional(),
+    cypher: z.string().optional(),
+    limit: z.coerce.number().int().min(1).max(50).optional(),
     parameters: z.record(z.string(), z.unknown()).optional(),
   }),
 };

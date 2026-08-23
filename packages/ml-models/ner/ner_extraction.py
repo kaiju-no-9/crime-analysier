@@ -55,7 +55,7 @@ Text: "{text}"
 Output ONLY the JSON object, no explanation, no markdown fences."""
 
     response = get_client().chat.completions.create(
-        model="openai/gpt-oss-20b:free",
+        model=os.environ.get("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free"),
         messages=[{"role": "user", "content": prompt}],
     )
     raw = response.choices[0].message.content.strip()

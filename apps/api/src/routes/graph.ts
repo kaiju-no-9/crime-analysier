@@ -4,6 +4,7 @@ import {
   getCommunities,
   getCentrality,
   getShortestPath,
+  getAccusedNetwork,
 } from "../controllers/graph.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { asyncHandler } from "../middleware/errorHandler.js";
@@ -20,5 +21,6 @@ router.post("/query", validateRequest(graphQuerySchema), asyncHandler(graphQuery
 router.get("/communities", asyncHandler(getCommunities));
 router.get("/centrality", validateRequest({ query: centralityQuery }), asyncHandler(getCentrality));
 router.get("/shortest-path", validateRequest({ query: shortestPathQuery }), asyncHandler(getShortestPath));
+router.get("/accused-network", asyncHandler(getAccusedNetwork));
 
 export default router;

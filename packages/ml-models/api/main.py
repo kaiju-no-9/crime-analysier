@@ -4,11 +4,16 @@ FastAPI wrapper around the ML modules.
 
 import sys
 import os
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel
 from contextlib import asynccontextmanager
 
+# Load .env from the monorepo root (two levels up from packages/ml-models/api/)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+_ROOT_ENV = os.path.join(BASE_DIR, "..", "..", "..", ".env")
+load_dotenv(dotenv_path=_ROOT_ENV, override=False)  # override=False: real env vars win
+
 sys.path.append(os.path.join(BASE_DIR, "..", "hotspot"))
 sys.path.append(os.path.join(BASE_DIR, "..", "forecasting"))
 sys.path.append(os.path.join(BASE_DIR, "..", "risk_flagging"))

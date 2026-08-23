@@ -53,4 +53,9 @@ export const graphApi = {
     const { data } = await apiClient.get<ShortestPathResult>('/graph/shortest-path', { params });
     return data;
   },
+
+  async accusedNetwork(name: string): Promise<GraphQueryResult> {
+    const { data } = await apiClient.get<GraphQueryResult>('/graph/accused-network', { params: { name } });
+    return data;
+  },
 };
